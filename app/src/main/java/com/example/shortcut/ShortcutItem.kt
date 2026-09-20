@@ -13,6 +13,7 @@ data class ShortcutItem(
     val notificationId: Int = 2002,
     val isEnabled: Boolean = true,
     val isOngoing: Boolean = true,
+    val isLocked: Boolean = false,
     val packageName: String = "",
     val appName: String = "",
     val title: String = "",
@@ -39,6 +40,7 @@ data class ShortcutItem(
             put("notificationId", notificationId)
             put("isEnabled", isEnabled)
             put("isOngoing", isOngoing)
+            put("isLocked", isLocked)
             put("packageName", packageName)
             put("appName", appName)
             put("title", title)
@@ -55,6 +57,7 @@ data class ShortcutItem(
                 notificationId = json.optInt("notificationId", 2002),
                 isEnabled = json.optBoolean("isEnabled", true),
                 isOngoing = json.optBoolean("isOngoing", true),
+                isLocked = json.optBoolean("isLocked", false),
                 packageName = json.optString("packageName", ""),
                 appName = json.optString("appName", ""),
                 title = json.optString("title", ""),

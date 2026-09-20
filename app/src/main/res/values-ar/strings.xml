@@ -580,4 +580,12 @@
     <string name="wifi_grant_permission">منح الإذن</string>
     <string name="action_run_shorts">Run Shorts</string>
     <string name="shortcuts_restored_all">تمت استعادة جميع الاختصارات للعمل</string>
+    <string name="shortcut_action_kill">Kill</string>
+    <string name="shortcut_killed_locked_toast">تم قفل الاختصار وإيقافه (Kill)</string>
+    <string name="shortcut_unlocked_toast">تم إلغاء قفل الاختصار</string>
+    <string name="shortcut_lock">قفل</string>
+    <string name="shortcut_unlock">فك القفل</string>
+    <string name="shortcut_locked_badge">مقفل</string>
+    <string name="shortcut_locked_desc">مقفل • لا يمكن تشغيله إلا بعد فك القفل من داخل Orbit</string>
+    <string name="shortcut_locked_must_unlock">الاختصار مقفل. اضغط على أيقونة القفل لفك القفل أولاً.</string>
 </resources>

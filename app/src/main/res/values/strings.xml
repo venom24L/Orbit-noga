@@ -583,4 +583,12 @@
     <string name="wifi_grant_permission">GRANT</string>
     <string name="action_run_shorts">Run Shorts</string>
     <string name="shortcuts_restored_all">All shortcuts restored</string>
+    <string name="shortcut_action_kill">Kill</string>
+    <string name="shortcut_killed_locked_toast">Shortcut locked &amp; killed</string>
+    <string name="shortcut_unlocked_toast">Shortcut unlocked</string>
+    <string name="shortcut_lock">Lock</string>
+    <string name="shortcut_unlock">Unlock</string>
+    <string name="shortcut_locked_badge">LOCKED</string>
+    <string name="shortcut_locked_desc">Locked • Can only be unlocked from inside Orbit</string>
+    <string name="shortcut_locked_must_unlock">Shortcut is locked. Tap the lock icon to unlock first.</string>
 </resources>

@@ -27,6 +27,7 @@ class NotificationDismissReceiver : BroadcastReceiver() {
         const val ACTION_LAUNCHER_DISMISSED = "com.example.ACTION_LAUNCHER_DISMISSED"
         const val ACTION_SHORTCUT_DISMISSED = "com.example.shortcut.ACTION_SHORTCUT_DISMISSED"
         const val ACTION_REMOVE_SHORTCUT = "com.example.shortcut.ACTION_REMOVE_SHORTCUT"
+        const val ACTION_KILL_SHORTCUT = "com.example.shortcut.ACTION_KILL_SHORTCUT"
         const val ACTION_RUN_ALL_SHORTCUTS = "com.example.shortcut.ACTION_RUN_ALL_SHORTCUTS"
 
         const val EXTRA_SHORTCUT_ID = "extra_shortcut_id"
@@ -81,6 +82,21 @@ class NotificationDismissReceiver : BroadcastReceiver() {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             return PendingIntent.getBroadcast(context, item.notificationId + 90000, intent, flags)
         }
+
+        /**
+         * Creates an action PendingIntent to kill (lock & remove) an active shortcut notification.
+         * Once killed/locked, the shortcut cannot be restored from notification shade actions
+         * (e.g. Run Shorts) and can only be unlocked from inside the app itself.
+         */
+        fun createKillShortcutIntent(context: Context, item: ShortcutItem): PendingIntent {
+            val intent = Intent(context, NotificationDismissReceiver::class.java).apply {
+                action = ACTION_KILL_SHORTCUT
+                putExtra(EXTRA_SHORTCUT_ID, item.id)
+                putExtra(EXTRA_NOTIFICATION_ID, item.notificationId)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getBroadcast(context, item.notificationId + 95000, intent, flags)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -99,9 +115,9 @@ class NotificationDismissReceiver : BroadcastReceiver() {
             ACTION_SHORTCUT_DISMISSED -> {
                 val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID) ?: return
                 val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
-                // Only respawn if the shortcut is configured as ongoing / pinned
+                // Only respawn if the shortcut is configured as ongoing / pinned and not locked
                 val shortcut = ShortcutNotificationPreferences.getShortcutById(context, shortcutId)
-                if (shortcut != null && shortcut.isOngoing) {
+                if (shortcut != null && shortcut.isOngoing && shortcut.isEnabled && !shortcut.isLocked) {
                     try {
                         ShortcutNotificationManager.respawnShortcutImmediately(context, shortcutId, notificationId)
                     } catch (e: Exception) {
@@ -122,6 +138,23 @@ class NotificationDismissReceiver : BroadcastReceiver() {
                     ShortcutNotificationManager.syncServiceState(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to remove shortcut $shortcutId", e)
+                }
+            }
+            ACTION_KILL_SHORTCUT -> {
+                val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID) ?: return
+                Log.d(TAG, "User requested kill & lock of shortcut $shortcutId via notification action")
+                try {
+                    val shortcut = ShortcutNotificationPreferences.getShortcutById(context, shortcutId)
+                    if (shortcut != null) {
+                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        nm?.cancel(shortcut.notificationId)
+                    }
+                    // Lock the shortcut so it cannot be restored from notification shade
+                    ShortcutNotificationPreferences.setShortcutLocked(context, shortcutId, true)
+                    ShortcutNotificationManager.syncServiceState(context)
+                    Toast.makeText(context, context.getString(R.string.shortcut_killed_locked_toast), Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to kill and lock shortcut $shortcutId", e)
                 }
             }
             ACTION_RUN_ALL_SHORTCUTS -> {

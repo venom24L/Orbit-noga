@@ -222,6 +222,7 @@ object ShortcutNotificationManager {
 
         val deletePendingIntent = NotificationDismissReceiver.createShortcutDeleteIntent(context, item)
         val removePendingIntent = NotificationDismissReceiver.createRemoveShortcutIntent(context, item)
+        val killPendingIntent = NotificationDismissReceiver.createKillShortcutIntent(context, item)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
@@ -247,6 +248,9 @@ object ShortcutNotificationManager {
 
         // Action 2: Remove shortcut
         builder.addAction(0, context.getString(R.string.shortcut_action_remove), removePendingIntent)
+
+        // Action 3: Kill shortcut (Locks it)
+        builder.addAction(0, context.getString(R.string.shortcut_action_kill), killPendingIntent)
 
         val notification = builder.build()
         if (isOngoing) {
@@ -353,7 +357,7 @@ object ShortcutNotificationManager {
 
     private suspend fun syncServiceStateInternal(context: Context) {
         val allShortcuts = ShortcutNotificationPreferences.getAllShortcuts(context)
-        val enabledShortcuts = allShortcuts.filter { it.isEnabled && it.packageName.isNotBlank() }
+        val enabledShortcuts = allShortcuts.filter { it.isEnabled && !it.isLocked && it.packageName.isNotBlank() }
         val serviceIntent = Intent(context, ShortcutNotificationService::class.java)
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
@@ -397,8 +401,8 @@ object ShortcutNotificationManager {
                 }
             }
 
-            // Cancel any muted or incomplete shortcuts
-            for (shortcut in allShortcuts.filter { !it.isEnabled || it.packageName.isBlank() }) {
+            // Cancel any muted, locked, or incomplete shortcuts
+            for (shortcut in allShortcuts.filter { !it.isEnabled || it.isLocked || it.packageName.isBlank() }) {
                 try {
                     notificationManager?.cancel(shortcut.notificationId)
                 } catch (e: Exception) {
@@ -441,7 +445,7 @@ object ShortcutNotificationManager {
      */
     fun respawnShortcutImmediately(context: Context, shortcutId: String, notificationId: Int) {
         val shortcut = ShortcutNotificationPreferences.getShortcutById(context, shortcutId)
-        if (shortcut != null && shortcut.isEnabled && shortcut.isOngoing && shortcut.packageName.isNotBlank()) {
+        if (shortcut != null && shortcut.isEnabled && !shortcut.isLocked && shortcut.isOngoing && shortcut.packageName.isNotBlank()) {
             try {
                 val notif = buildNotification(context, shortcut)
                 val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager

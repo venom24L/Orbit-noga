@@ -144,7 +144,32 @@ object ShortcutNotificationPreferences {
         val current = getAllShortcuts(context).toMutableList()
         val index = current.indexOfFirst { it.id == id }
         if (index >= 0) {
-            current[index] = current[index].copy(isEnabled = enabled)
+            val item = current[index]
+            if (enabled && item.isLocked) {
+                // Locked shortcuts cannot be enabled without first unlocking them from inside the app
+                return
+            }
+            current[index] = item.copy(isEnabled = enabled)
+            saveAllShortcutsList(context, current)
+            shortcutsUpdateEvent.tryEmit(id)
+        }
+    }
+
+    /**
+     * Sets the locked state of a shortcut.
+     * When locked, the shortcut is killed from the notification shade (isEnabled = false),
+     * and cannot be re-enabled from notification actions (e.g. Run Shorts) until unlocked
+     * from inside the app.
+     */
+    fun setShortcutLocked(context: Context, id: String, locked: Boolean) {
+        val current = getAllShortcuts(context).toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            val old = current[index]
+            current[index] = old.copy(
+                isLocked = locked,
+                isEnabled = if (locked) false else old.isEnabled
+            )
             saveAllShortcutsList(context, current)
             shortcutsUpdateEvent.tryEmit(id)
         }
@@ -152,6 +177,7 @@ object ShortcutNotificationPreferences {
 
     /**
      * Enables all configured shortcuts that have a valid package and saves the updated list.
+     * Locked shortcuts are intentionally excluded, as they can only be unlocked from inside the app.
      * Returns the number of configured valid shortcuts.
      */
     fun enableAllShortcuts(context: Context): Int {
@@ -161,7 +187,7 @@ object ShortcutNotificationPreferences {
         for (i in current.indices) {
             if (current[i].packageName.isNotBlank()) {
                 validCount++
-                if (!current[i].isEnabled) {
+                if (!current[i].isEnabled && !current[i].isLocked) {
                     current[i] = current[i].copy(isEnabled = true)
                     updated = true
                 }

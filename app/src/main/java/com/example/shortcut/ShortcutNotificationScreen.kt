@@ -3,6 +3,7 @@ package com.example.shortcut
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,6 +128,14 @@ fun ShortcutNotificationScreen(
                 },
                 onToggleShortcut = { shortcut, enabled ->
                     if (enabled) {
+                        if (shortcut.isLocked) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.shortcut_locked_must_unlock),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@ShortcutsListContent
+                        }
                         if (!isNotificationPermissionGranted) {
                             onRequestNotificationPermission()
                             Toast.makeText(
@@ -146,6 +155,17 @@ fun ShortcutNotificationScreen(
                         context.getString(R.string.shortcut_notif_muted_status)
                     }
                     Toast.makeText(context, "${shortcut.displayTitle(context)}: $message", Toast.LENGTH_SHORT).show()
+                },
+                onToggleLockShortcut = { shortcut, locked ->
+                    ShortcutNotificationPreferences.setShortcutLocked(context, shortcut.id, locked)
+                    ShortcutNotificationManager.syncServiceState(context)
+                    refreshShortcuts()
+                    val msg = if (locked) {
+                        context.getString(R.string.shortcut_killed_locked_toast)
+                    } else {
+                        context.getString(R.string.shortcut_unlocked_toast)
+                    }
+                    Toast.makeText(context, "${shortcut.displayTitle(context)}: $msg", Toast.LENGTH_SHORT).show()
                 },
                 onDeleteShortcut = { shortcut ->
                     shortcutToDelete = shortcut
@@ -241,6 +261,7 @@ private fun ShortcutsListContent(
     onAddNewShortcut: () -> Unit,
     onEditShortcut: (ShortcutItem) -> Unit,
     onToggleShortcut: (ShortcutItem, Boolean) -> Unit,
+    onToggleLockShortcut: (ShortcutItem, Boolean) -> Unit,
     onDeleteShortcut: (ShortcutItem) -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -503,6 +524,7 @@ private fun ShortcutsListContent(
                         isNotificationPermissionGranted = isNotificationPermissionGranted,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onToggle = { enabled -> onToggleShortcut(shortcut, enabled) },
+                        onToggleLock = { locked -> onToggleLockShortcut(shortcut, locked) },
                         onEdit = { onEditShortcut(shortcut) },
                         onDelete = { onDeleteShortcut(shortcut) }
                     )
@@ -525,6 +547,7 @@ private fun ShortcutItemCard(
     isNotificationPermissionGranted: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onToggle: (Boolean) -> Unit,
+    onToggleLock: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -536,172 +559,237 @@ private fun ShortcutItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .clickable { onEdit() },
+            .clickable { onEdit() }
+            .animateContentSize(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
         border = CardDefaults.outlinedCardBorder().copy(
             brush = Brush.horizontalGradient(
-                if (shortcut.isEnabled) listOf(accentColor.copy(alpha = 0.4f), Color.White.copy(alpha = 0.08f))
+                if (shortcut.isLocked) listOf(Color(0xFFFF3333).copy(alpha = 0.4f), Color(0xFFFF3333).copy(alpha = 0.15f))
+                else if (shortcut.isEnabled) listOf(accentColor.copy(alpha = 0.4f), Color.White.copy(alpha = 0.08f))
                 else listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
             )
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // App Icon Slot
-                Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (shortcut.isEnabled) accentColor.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f))
-                        .border(1.dp, if (shortcut.isEnabled) accentColor.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (appInfo?.iconBitmap != null) {
-                        Image(
-                            bitmap = appInfo.iconBitmap,
-                            contentDescription = shortcut.appName,
-                            modifier = Modifier.size(32.dp)
+                    // App Icon Slot
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.15f)
+                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.15f)
+                                else Color.White.copy(alpha = 0.05f)
+                            )
+                            .border(
+                                1.dp,
+                                if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.35f)
+                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.3f)
+                                else Color.White.copy(alpha = 0.1f),
+                                RoundedCornerShape(12.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (appInfo?.iconBitmap != null) {
+                            Image(
+                                bitmap = appInfo.iconBitmap,
+                                contentDescription = shortcut.appName,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Apps,
+                                contentDescription = null,
+                                tint = if (shortcut.isLocked) Color(0xFFFF5252) else if (shortcut.isEnabled) accentColor else inkDim,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    // Titles & Subtitles
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 44.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = shortcut.displayTitle(context),
+                                color = if (shortcut.isLocked) Color(0xFFFF7272) else if (shortcut.isEnabled) Color.White else inkDim,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            // Notification ID tag
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "#${shortcut.notificationId}",
+                                    color = inkDim,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = if (shortcut.isLocked) stringResource(R.string.shortcut_locked_desc) else shortcut.displayBody(context),
+                            color = if (shortcut.isLocked) Color(0xFFFF7272).copy(alpha = 0.85f) else inkDim,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Apps,
-                            contentDescription = null,
-                            tint = if (shortcut.isEnabled) accentColor else inkDim,
-                            modifier = Modifier.size(22.dp)
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Activation Controls: Lock Button (Kill) + Switch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = { onToggleLock(!shortcut.isLocked) },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.2f)
+                                    else Color.White.copy(alpha = 0.05f)
+                                )
+                        ) {
+                            Icon(
+                                imageVector = if (shortcut.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                contentDescription = if (shortcut.isLocked) stringResource(R.string.shortcut_unlock) else stringResource(R.string.shortcut_lock),
+                                tint = if (shortcut.isLocked) Color(0xFFFF5252) else inkDim,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Switch(
+                            checked = shortcut.isEnabled && isNotificationPermissionGranted && !shortcut.isLocked,
+                            enabled = isNotificationPermissionGranted && !shortcut.isLocked,
+                            onCheckedChange = { checked ->
+                                if (!isNotificationPermissionGranted) {
+                                    onRequestNotificationPermission()
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.permission_notification_required),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    onToggle(checked)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = accentColor,
+                                uncheckedThumbColor = if (shortcut.isLocked) Color(0xFF5A6178) else inkDim,
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            )
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
-
-                // Titles & Subtitles
-                Column(modifier = Modifier.weight(1f)) {
+                // Bottom action strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White.copy(alpha = 0.02f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = shortcut.displayTitle(context),
-                            color = if (shortcut.isEnabled) Color.White else inkDim,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Notification ID tag
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color.White.copy(alpha = 0.06f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "#${shortcut.notificationId}",
+                                text = stringResource(R.string.shortcut_notif_palette_accent),
                                 color = inkDim,
-                                fontSize = 9.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = shortcut.displayBody(context),
-                        color = inkDim,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Switch
-                Switch(
-                    checked = shortcut.isEnabled && isNotificationPermissionGranted,
-                    enabled = isNotificationPermissionGranted,
-                    onCheckedChange = { checked ->
-                        if (!isNotificationPermissionGranted) {
-                            onRequestNotificationPermission()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.permission_notification_required),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            onToggle(checked)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = onEdit,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.shortcut_notif_edit),
+                                color = accentColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = accentColor,
-                        uncheckedThumbColor = inkDim,
-                        uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
-                    )
-                )
+
+                        IconButton(
+                            onClick = onDelete,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = stringResource(R.string.shortcut_notif_delete),
+                                tint = Color(0xFFFF5252).copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            // Bottom action strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.02f))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // Slim accent stripe on the very left edge of the card when locked
+            if (shortcut.isLocked) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shortcut_notif_palette_accent),
-                            color = inkDim,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = onEdit,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.shortcut_notif_edit),
-                            color = accentColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = stringResource(R.string.shortcut_notif_delete),
-                            tint = Color(0xFFFF5252).copy(alpha = 0.8f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .width(4.dp)
+                            .background(
+                                Color(0xFFFF3333),
+                                shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
+                            )
+                    )
                 }
             }
         }
@@ -731,6 +819,7 @@ private fun ShortcutEditorContent(
     val cardBg = Color(0xFF151D33)
 
     var isEnabled by remember { mutableStateOf(initialItem.isEnabled) }
+    var isLocked by remember { mutableStateOf(initialItem.isLocked) }
     val isOngoing = true
     var targetPackage by remember { mutableStateOf(initialItem.packageName) }
     var targetAppName by remember { mutableStateOf(initialItem.appName) }
@@ -752,6 +841,7 @@ private fun ShortcutEditorContent(
                 val updated = ShortcutNotificationPreferences.getShortcutById(context, initialItem.id)
                 if (updated != null) {
                     isEnabled = updated.isEnabled
+                    isLocked = updated.isLocked
                 }
             }
         }
@@ -765,10 +855,11 @@ private fun ShortcutEditorContent(
     }
 
     fun getCurrentSnapshot(): ShortcutItem {
-        val effectiveEnabled = isEnabled && isNotificationPermissionGranted
+        val effectiveEnabled = isEnabled && isNotificationPermissionGranted && !isLocked
         return initialItem.copy(
             isEnabled = effectiveEnabled,
             isOngoing = isOngoing,
+            isLocked = isLocked,
             packageName = targetPackage,
             appName = targetAppName,
             title = customTitle,
@@ -895,15 +986,41 @@ private fun ShortcutEditorContent(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = stringResource(R.string.shortcut_notif_enable_desc),
-                            color = inkDim,
+                            text = if (isLocked) stringResource(R.string.shortcut_locked_desc) else stringResource(R.string.shortcut_notif_enable_desc),
+                            color = if (isLocked) Color(0xFFFF7272) else inkDim,
                             fontSize = 12.sp
                         )
                     }
 
+                    // Lock button next to main activation switch
+                    IconButton(
+                        onClick = {
+                            isLocked = !isLocked
+                            if (isLocked) {
+                                isEnabled = false
+                            }
+                        },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isLocked) Color(0xFFFF3333).copy(alpha = 0.2f)
+                                else Color.White.copy(alpha = 0.05f)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = if (isLocked) stringResource(R.string.shortcut_unlock) else stringResource(R.string.shortcut_lock),
+                            tint = if (isLocked) Color(0xFFFF5252) else inkDim,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
                     Switch(
-                        checked = isEnabled && isNotificationPermissionGranted,
-                        enabled = isNotificationPermissionGranted,
+                        checked = isEnabled && isNotificationPermissionGranted && !isLocked,
+                        enabled = isNotificationPermissionGranted && !isLocked,
                         onCheckedChange = { checked ->
                             if (checked) {
                                 if (!isNotificationPermissionGranted) {
@@ -924,7 +1041,7 @@ private fun ShortcutEditorContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = signalOrange,
-                            uncheckedThumbColor = inkDim,
+                            uncheckedThumbColor = if (isLocked) Color(0xFF5A6178) else inkDim,
                             uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
                         )
                     )

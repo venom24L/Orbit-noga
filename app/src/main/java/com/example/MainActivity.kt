@@ -3865,16 +3865,11 @@ fun SettingsTabContent(
             HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
 
             // Cache & Storage Management
-            var cacheSizeFormatted by remember { mutableStateOf(CacheManager.getFormattedCacheSize(context)) }
+            val cacheSizeFormatted by CacheManager.cacheSizeFormattedFlow.collectAsState()
             var isClearingCache by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
-                withContext(Dispatchers.IO) {
-                    val size = CacheManager.getFormattedCacheSize(context)
-                    withContext(Dispatchers.Main) {
-                        cacheSizeFormatted = size
-                    }
-                }
+                CacheManager.refreshCacheSize(context)
             }
 
             SetupOptionRow(
@@ -3897,7 +3892,6 @@ fun SettingsTabContent(
                                 isClearingCache = true
                                 CacheManager.clearCacheNow(context) { freedMb ->
                                     isClearingCache = false
-                                    cacheSizeFormatted = CacheManager.getFormattedCacheSize(context)
                                     val freedStr = if (freedMb < 1.0) {
                                         String.format(Locale.US, "%.0f KB", freedMb * 1024.0)
                                     } else {
