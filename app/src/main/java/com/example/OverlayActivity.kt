@@ -369,21 +369,47 @@ fun OverlayScreen(onDismiss: () -> Unit) {
         isLoading = false
     }
 
+    // Localized collator for consistent alphabetical sorting
+    val collator = remember { java.text.Collator.getInstance(Locale.getDefault()) }
+
     // Dynamic list calculations based on favorites and search filter
     val filteredApps = remember(appsList, searchQuery) {
-        if (searchQuery.isBlank()) {
-            appsList
+        val query = searchQuery.trim()
+        // Ensure hidden/blank/invalid apps are excluded BEFORE counting or filtering
+        val baseApps = appsList.filter { it.packageName.isNotBlank() && it.label.isNotBlank() }
+        if (query.isBlank()) {
+            baseApps
         } else {
-            appsList.filter { it.label.contains(searchQuery, ignoreCase = true) }
+            // Match against displayed app name only (not package name) using case-insensitive contains
+            val matching = baseApps.filter { it.label.contains(query, ignoreCase = true) }
+            matching.sortedWith(
+                compareBy<AppInfo> { app ->
+                    val name = app.label.trim()
+                    when {
+                        // 1. Name starts with the query (highest priority)
+                        name.startsWith(query, ignoreCase = true) -> 1
+                        // 2. A word inside the name starts with the query
+                        name.split(Regex("[\\s\\-_/.:,]+")).any { word ->
+                            word.isNotBlank() && word.startsWith(query, ignoreCase = true)
+                        } -> 2
+                        // 3. Name contains the query anywhere
+                        else -> 3
+                    }
+                }.thenComparator { a, b ->
+                    // 4. Within each group, sort alphabetically
+                    val result = collator.compare(a.label, b.label)
+                    if (result != 0) result else a.packageName.compareTo(b.packageName)
+                }
+            )
         }
     }
 
-    val favoriteApps = remember(filteredApps, favoritePackageNames) {
-        filteredApps.filter { favoritePackageNames.contains(it.packageName) }
+    val favoriteApps = remember(appsList, favoritePackageNames) {
+        appsList.filter { favoritePackageNames.contains(it.packageName) }
     }
 
-    val regularApps = remember(filteredApps, favoritePackageNames) {
-        filteredApps.filter { !favoritePackageNames.contains(it.packageName) }
+    val regularApps = remember(appsList, favoritePackageNames) {
+        appsList.filter { !favoritePackageNames.contains(it.packageName) }
     }
 
     // Toggle Favorite Action

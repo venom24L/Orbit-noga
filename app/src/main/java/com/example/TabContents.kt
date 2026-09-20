@@ -180,12 +180,16 @@ fun LauncherTabContent(
 ) {
     val context = LocalContext.current
     var isWarningDismissed by remember { mutableStateOf(ThemePreferences.isUsageWarningDismissed(context)) }
+    val isSearching = searchQuery.isNotBlank()
+    val favoritePackageSet = remember(favoriteApps) { favoriteApps.map { it.packageName }.toSet() }
+    val displayedApps = if (isSearching) filteredApps else regularApps
+    val displayedCount = if (isSearching) filteredApps.size else regularApps.size
 
     Column(modifier = Modifier.fillMaxSize()) {
         Spacer(modifier = Modifier.height(6.dp))
 
         // Sorting Subtitle / Explanation Banner
-        if (sortedAlphabetically && searchQuery.isEmpty() && explanationReason.isNotBlank() && !isWarningDismissed) {
+        if (sortedAlphabetically && !isSearching && explanationReason.isNotBlank() && !isWarningDismissed) {
             AnimatedVisibility(
                 visible = !isWarningDismissed,
                 enter = fadeIn(),
@@ -235,7 +239,7 @@ fun LauncherTabContent(
             Spacer(modifier = Modifier.height(4.dp))
         }
 
-        if (searchQuery.isEmpty()) {
+        if (!isSearching) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -379,7 +383,7 @@ fun LauncherTabContent(
                     )
                 }
             }
-        } else if (filteredApps.isEmpty()) {
+        } else if (isSearching && filteredApps.isEmpty()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -424,7 +428,7 @@ fun LauncherTabContent(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Section: Favorites (Show only when not searching)
-                if (favoriteApps.isNotEmpty() && searchQuery.isEmpty()) {
+                if (favoriteApps.isNotEmpty() && !isSearching) {
                     item(span = { GridItemSpan(4) }, key = "header_favorites") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -514,7 +518,7 @@ fun LauncherTabContent(
                 // Section: Regular or Filtered Apps
                 item(
                     span = { GridItemSpan(4) },
-                    key = if (searchQuery.isNotEmpty()) "header_search" else "header_regular"
+                    key = if (isSearching) "header_search" else "header_regular"
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -528,7 +532,7 @@ fun LauncherTabContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (searchQuery.isNotEmpty()) Icons.Default.Search else Icons.Default.Apps,
+                                imageVector = if (isSearching) Icons.Default.Search else Icons.Default.Apps,
                                 contentDescription = null,
                                 tint = accentColor,
                                 modifier = Modifier.size(12.dp)
@@ -536,7 +540,7 @@ fun LauncherTabContent(
                         }
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
-                            text = if (searchQuery.isNotEmpty()) stringResource(id = R.string.overlay_search_results).uppercase() else stringResource(id = R.string.overlay_all_apps).uppercase(),
+                            text = if (isSearching) stringResource(id = R.string.overlay_search_results).uppercase() else stringResource(id = R.string.overlay_all_apps).uppercase(),
                             color = accentColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -550,7 +554,7 @@ fun LauncherTabContent(
                                 .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         ) {
                             Text(
-                                text = "${regularApps.size}",
+                                text = "$displayedCount",
                                 color = accentColor,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -574,13 +578,13 @@ fun LauncherTabContent(
                 }
 
                 items(
-                    items = regularApps,
+                    items = displayedApps,
                     key = { "app_${it.packageName}" },
                     contentType = { "app" }
                 ) { app ->
                     AppGridItem(
                         app = app,
-                        isFavorite = false,
+                        isFavorite = if (isSearching) favoritePackageSet.contains(app.packageName) else false,
                         accentColor = accentColor,
                         onToggleFavorite = { onToggleFavorite(app) },
                         onClick = {
