@@ -22,6 +22,7 @@ object WifiMonitorPreferences {
     private const val KEY_PING_ENABLED = "key_ping_enabled"
     private const val KEY_ADAPTIVE_REFRESH = "key_adaptive_refresh"
     private const val KEY_SPEED_UNIT_BITS = "key_speed_unit_bits"
+    private const val KEY_BILLING_CYCLE_START_DAY = "key_billing_cycle_start_day"
 
     private const val KEY_USAGE_TRACK_DATE = "key_usage_track_date"
     private const val KEY_ACCUMULATED_TODAY_BYTES = "key_accumulated_today_bytes"
@@ -93,6 +94,49 @@ object WifiMonitorPreferences {
     fun setSpeedUnitBits(context: Context, useBits: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putBoolean(KEY_SPEED_UNIT_BITS, useBits).apply()
+    }
+
+    fun getBillingCycleStartDay(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_BILLING_CYCLE_START_DAY, 1).coerceIn(1, 31)
+    }
+
+    fun setBillingCycleStartDay(context: Context, day: Int) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putInt(KEY_BILLING_CYCLE_START_DAY, day.coerceIn(1, 31)).apply()
+    }
+
+    /**
+     * Calculates the epoch milliseconds for the start of the current billing cycle.
+     * Cycle start = most recent occurrence of that day at 00:00 local time (clamped to the last day of month).
+     */
+    fun getBillingCycleStartEpoch(context: Context): Long {
+        val cycleDay = getBillingCycleStartDay(context)
+        val now = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+
+        val maxDayThisMonth = now.lengthOfMonth()
+        val dayThisMonth = cycleDay.coerceAtMost(maxDayThisMonth)
+        val candidateThisMonth = now.withDayOfMonth(dayThisMonth)
+
+        val cycleStartDate = if (!now.isBefore(candidateThisMonth)) {
+            candidateThisMonth
+        } else {
+            val prevMonth = now.minusMonths(1)
+            val maxDayPrevMonth = prevMonth.lengthOfMonth()
+            val dayPrevMonth = cycleDay.coerceAtMost(maxDayPrevMonth)
+            prevMonth.withDayOfMonth(dayPrevMonth)
+        }
+
+        return cycleStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    /**
+     * Start of today 00:00:00.000 in the device's local timezone.
+     */
+    fun getTodayStartEpoch(): Long {
+        val zone = java.time.ZoneId.systemDefault()
+        return java.time.LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
     }
 
     /**

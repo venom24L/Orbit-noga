@@ -71,7 +71,15 @@
     <string name="adaptive_refresh_idle">ECO 2.5s</string>
     <string name="btn_set_limit">Set Limit</string>
     <string name="dialog_set_limit_title">Set Daily Wi-Fi Limit</string>
-    <string name="limit_unlimited">Unlimited (Disabled)</string>
+    <string name="limit_unlimited">No daily limit set</string>
+    <string name="billing_cycle_title">Billing Cycle Start Day</string>
+    <string name="billing_cycle_desc">Day of month (1–31) when your monthly billing cycle starts</string>
+    <string name="header_connected_wifi">CONNECTED WI-FI</string>
+    <string name="header_connected_mobile">CONNECTED MOBILE DATA</string>
+    <string name="header_not_connected">NOT CONNECTED</string>
+    <string name="network_usage_perm_title">Usage Access Required</string>
+    <string name="network_usage_perm_desc">Android Usage Access is required to calculate accurate per-day network usage</string>
+    <string name="network_usage_grant_btn">ENABLE USAGE ACCESS</string>
     <string name="limit_custom">Custom (MB)</string>
     <string name="limit_saved_toast">Daily limit set to %1$s</string>
     <string name="display_mode_saved_toast">Display set to %1$s</string>

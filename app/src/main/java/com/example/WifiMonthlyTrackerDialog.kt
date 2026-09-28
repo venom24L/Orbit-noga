@@ -39,6 +39,7 @@ import java.util.Calendar
 @Composable
 fun WifiMonthlyTrackerDialog(
     context: Context,
+    initialTab: NetworkMonitorTab = NetworkMonitorTab.WIFI,
     onDismiss: () -> Unit
 ) {
     val neonCyan = Color(0xFF00F0FF)
@@ -52,25 +53,34 @@ fun WifiMonthlyTrackerDialog(
     val currentYear = remember { currentCal.get(Calendar.YEAR) }
     val currentMonth = remember { currentCal.get(Calendar.MONTH) }
 
+    var selectedNetworkTab by remember { mutableStateOf(initialTab) }
     var selectedYear by remember { mutableStateOf(currentYear) }
     var selectedMonth by remember { mutableStateOf(currentMonth) }
 
     var summary by remember { mutableStateOf<MonthWifiSummary?>(null) }
+    var billingCycleUsagePair by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var selectedDayIndex by remember { mutableStateOf<Int?>(null) }
 
+    val billingCycleStartDay = remember { WifiMonitorPreferences.getBillingCycleStartDay(context) }
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     fun loadMonthData() {
         isLoading = true
         coroutineScope.launch {
-            summary = WifiMonitorManager.getMonthDailyWifiUsage(context, selectedYear, selectedMonth)
+            val netType = if (selectedNetworkTab == NetworkMonitorTab.MOBILE) {
+                android.net.ConnectivityManager.TYPE_MOBILE
+            } else {
+                android.net.ConnectivityManager.TYPE_WIFI
+            }
+            summary = WifiMonitorManager.getMonthDailyUsage(context, netType, selectedYear, selectedMonth)
+            billingCycleUsagePair = WifiMonitorManager.queryBillingCycleUsage(context, netType)
             isLoading = false
         }
     }
 
-    LaunchedEffect(selectedYear, selectedMonth) {
+    LaunchedEffect(selectedYear, selectedMonth, selectedNetworkTab) {
         loadMonthData()
     }
 
@@ -148,6 +158,91 @@ fun WifiMonthlyTrackerDialog(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+
+                // Wi-Fi / Mobile Data Segmented Tab Selector
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val isWifiSel = selectedNetworkTab == NetworkMonitorTab.WIFI
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (isWifiSel) neonCyan.copy(alpha = 0.20f) else Color.Transparent)
+                            .border(1.dp, if (isWifiSel) neonCyan.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(9.dp))
+                            .clickable { selectedNetworkTab = NetworkMonitorTab.WIFI }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.Wifi, contentDescription = null, tint = if (isWifiSel) neonCyan else inkDim, modifier = Modifier.size(13.dp))
+                            Text("Wi-Fi", color = if (isWifiSel) Color.White else inkDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    val isMobileSel = selectedNetworkTab == NetworkMonitorTab.MOBILE
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (isMobileSel) trackBlue.copy(alpha = 0.20f) else Color.Transparent)
+                            .border(1.dp, if (isMobileSel) trackBlue.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(9.dp))
+                            .clickable { selectedNetworkTab = NetworkMonitorTab.MOBILE }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Default.SignalCellularAlt, contentDescription = null, tint = if (isMobileSel) trackBlue else inkDim, modifier = Modifier.size(13.dp))
+                            Text("Mobile Data", color = if (isMobileSel) Color.White else inkDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Current Billing Cycle Card
+                billingCycleUsagePair?.let { (cycleRx, cycleTx) ->
+                    val cycleTotal = cycleRx + cycleTx
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, neonCyan.copy(alpha = 0.20f), RoundedCornerShape(12.dp)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0x15FFFFFF)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(Icons.Default.EventRepeat, contentDescription = null, tint = neonCyan, modifier = Modifier.size(12.dp))
+                                    Text("CURRENT BILLING CYCLE", color = neonCyan, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                                }
+                                Text("Starts day $billingCycleStartDay of month", color = inkDim, fontSize = 9.sp)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = WifiMonitorManager.formatNetworkUsage(cycleTotal),
+                                    color = if (selectedNetworkTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text("↓ ${WifiMonitorManager.formatNetworkUsage(cycleRx)} • ↑ ${WifiMonitorManager.formatNetworkUsage(cycleTx)}", color = inkDim, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
 
                 // Month Selector Bar (Previous, Label, Next)
                 Card(

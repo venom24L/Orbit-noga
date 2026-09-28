@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -38,9 +40,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import java.time.LocalDate
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.sin
+
+enum class NetworkMonitorTab {
+    WIFI,
+    MOBILE
+}
 
 @Composable
 fun WifiMonitorCockpitContent(
@@ -52,6 +60,9 @@ fun WifiMonitorCockpitContent(
 ) {
     var metrics by remember { mutableStateOf(WifiTelemetryMetrics()) }
     var showMonthlyTracker by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(NetworkMonitorTab.WIFI) }
+    var lastDetectedTransport by remember { mutableStateOf<String?>(null) }
+    var networkChangeTrigger by remember { mutableStateOf(0) }
 
     val signalOrange = Color(0xFFFF6B35)
     val neonCyan = Color(0xFF00F0FF)
@@ -61,9 +72,58 @@ fun WifiMonitorCockpitContent(
     val emeraldGreen = Color(0xFF00E676)
     val alertPink = Color(0xFFFF2A85)
 
-    // Dynamic polling with adaptive refresh rate & instant reaction to settings changes
-    LaunchedEffect(configVersion) {
-        metrics = WifiMonitorManager.sampleWifiMetrics(context)
+    // Register active network callback to auto-detect network changes immediately
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: android.net.Network, networkCapabilities: NetworkCapabilities) {
+                networkChangeTrigger++
+            }
+            override fun onAvailable(network: android.net.Network) {
+                networkChangeTrigger++
+            }
+            override fun onLost(network: android.net.Network) {
+                networkChangeTrigger++
+            }
+        }
+        try {
+            cm?.registerDefaultNetworkCallback(callback)
+        } catch (_: Throwable) {}
+
+        onDispose {
+            try {
+                cm?.unregisterNetworkCallback(callback)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    // Auto-switch selected tab when active network changes
+    LaunchedEffect(metrics.isWifi, metrics.isMobile, metrics.isConnected) {
+        val currentTransport = when {
+            metrics.isWifi -> "WIFI"
+            metrics.isMobile -> "MOBILE"
+            else -> "NONE"
+        }
+        if (lastDetectedTransport != currentTransport) {
+            lastDetectedTransport = currentTransport
+            if (metrics.isMobile) {
+                selectedTab = NetworkMonitorTab.MOBILE
+            } else if (metrics.isWifi) {
+                selectedTab = NetworkMonitorTab.WIFI
+            }
+        }
+    }
+
+    // Dynamic polling: on screen open, on network change, every 30s for usage, and at midnight rollover
+    LaunchedEffect(configVersion, networkChangeTrigger) {
+        // Note: The Android system updates network stats periodically, so a small delay vs. real-time is expected.
+        var lastDay = LocalDate.now()
+        var lastUsageQueryTime = 0L
+
+        // Initial sample immediately on open / network change
+        metrics = WifiMonitorManager.sampleWifiMetrics(context, forceUsageQuery = true)
+        lastUsageQueryTime = System.currentTimeMillis()
+
         while (isActive) {
             val interval = if (!WifiMonitorPreferences.isAdaptiveRefreshEnabled(context)) {
                 1000L
@@ -71,7 +131,21 @@ fun WifiMonitorCockpitContent(
                 metrics.adaptiveIntervalMs
             }
             delay(interval)
-            metrics = WifiMonitorManager.sampleWifiMetrics(context)
+
+            val now = System.currentTimeMillis()
+            val currentDay = LocalDate.now()
+            val isMidnightRollover = (currentDay != lastDay)
+            val isPeriodicThirtySec = (now - lastUsageQueryTime >= 30_000L)
+            val shouldQueryUsage = isMidnightRollover || isPeriodicThirtySec
+
+            if (isMidnightRollover) {
+                lastDay = currentDay
+            }
+
+            metrics = WifiMonitorManager.sampleWifiMetrics(context, forceUsageQuery = shouldQueryUsage)
+            if (shouldQueryUsage) {
+                lastUsageQueryTime = now
+            }
         }
     }
 
@@ -99,6 +173,20 @@ fun WifiMonitorCockpitContent(
         label = "alertPulse"
     )
 
+    // Current tab usage calculations
+    val currentUsageBytes = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileBytes else metrics.todayWifiBytes
+    val currentUsageFormatted = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileFormatted else metrics.todayWifiFormatted
+    val currentUsageMb = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileMb else metrics.todayWifiMb
+
+    val dailyLimitMb = WifiMonitorPreferences.getDailyLimitMb(context)
+    val usageRatio = if (dailyLimitMb > 0f && currentUsageBytes != null) {
+        (currentUsageMb / dailyLimitMb).coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val isLimitExceeded = dailyLimitMb > 0f && usageRatio >= 1.0f
+    val isNearLimit = dailyLimitMb > 0f && usageRatio >= 0.8f && usageRatio < 1.0f
+
     // Gauge fraction based on download speed (logarithmic mapping for responsive visual sweep)
     val speedBps = metrics.downloadSpeedBps.toDouble()
     val speedFraction = when {
@@ -116,7 +204,7 @@ fun WifiMonitorCockpitContent(
 
     Column(modifier = modifier.fillMaxWidth()) {
 
-        // 1. WiFi SSID Banner & Quick Action Gear
+        // 1. Network Status Banner & Quick Action Gear
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,7 +220,7 @@ fun WifiMonitorCockpitContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Glowing Wi-Fi Antenna Beacon
+                // Beacon Indicator
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -142,7 +230,7 @@ fun WifiMonitorCockpitContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (metrics.isWifi) Icons.Default.Wifi else if (metrics.isConnected) Icons.Default.SignalCellularAlt else Icons.Default.WifiOff,
+                        imageVector = if (metrics.isWifi) Icons.Default.Wifi else if (metrics.isMobile) Icons.Default.SignalCellularAlt else Icons.Default.WifiOff,
                         contentDescription = null,
                         tint = if (metrics.isConnected) neonCyan else alertPink,
                         modifier = Modifier.size(16.dp)
@@ -158,8 +246,8 @@ fun WifiMonitorCockpitContent(
                                 .background(if (metrics.isConnected) emeraldGreen.copy(alpha = pulseAlpha) else alertPink)
                         )
                         Text(
-                            text = stringResource(id = R.string.wifi_ssid_label).uppercase(),
-                            color = neonCyan,
+                            text = metrics.headerLabel,
+                            color = if (metrics.isConnected) neonCyan else alertPink,
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp
@@ -170,7 +258,7 @@ fun WifiMonitorCockpitContent(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = metrics.ssid,
+                            text = metrics.networkTitle,
                             color = inkLight,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -178,7 +266,7 @@ fun WifiMonitorCockpitContent(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (metrics.frequencyBand.isNotBlank()) {
+                        if (metrics.isWifi && metrics.frequencyBand.isNotBlank()) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
@@ -188,6 +276,20 @@ fun WifiMonitorCockpitContent(
                                 Text(
                                     text = metrics.frequencyBand,
                                     color = neonCyan,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        } else if (metrics.isMobile && metrics.networkGeneration.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(trackBlue.copy(alpha = 0.15f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = metrics.networkGeneration,
+                                    color = trackBlue,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -264,6 +366,101 @@ fun WifiMonitorCockpitContent(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Wi-Fi / Mobile Data Segmented Tab Selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // Wi-Fi Tab
+            val isWifiSelected = selectedTab == NetworkMonitorTab.WIFI
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isWifiSelected) neonCyan.copy(alpha = 0.20f) else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (isWifiSelected) neonCyan.copy(alpha = 0.65f) else Color.Transparent,
+                        RoundedCornerShape(9.dp)
+                    )
+                    .clickable { selectedTab = NetworkMonitorTab.WIFI }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Wifi,
+                        contentDescription = null,
+                        tint = if (isWifiSelected) neonCyan else inkDim,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Wi-Fi",
+                        color = if (isWifiSelected) Color.White else inkDim,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "(${metrics.todayWifiFormatted})",
+                        color = if (isWifiSelected) neonCyan else inkDim.copy(alpha = 0.7f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // Mobile Tab
+            val isMobileSelected = selectedTab == NetworkMonitorTab.MOBILE
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isMobileSelected) trackBlue.copy(alpha = 0.20f) else Color.Transparent)
+                    .border(
+                        1.dp,
+                        if (isMobileSelected) trackBlue.copy(alpha = 0.65f) else Color.Transparent,
+                        RoundedCornerShape(9.dp)
+                    )
+                    .clickable { selectedTab = NetworkMonitorTab.MOBILE }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SignalCellularAlt,
+                        contentDescription = null,
+                        tint = if (isMobileSelected) trackBlue else inkDim,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Mobile Data",
+                        color = if (isMobileSelected) Color.White else inkDim,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "(${metrics.todayMobileFormatted})",
+                        color = if (isMobileSelected) trackBlue else inkDim.copy(alpha = 0.7f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
 
         // 2. Hero Cockpit HUD (Speedometer for SPEED/ALL, or Dedicated Daily Usage Gauge for USAGE_ONLY)
@@ -280,10 +477,10 @@ fun WifiMonitorCockpitContent(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Circular HUD Arc Gauge (Daily Usage vs Daily Limit)
-                val usageFraction = if (metrics.dailyLimitMb > 0f) {
-                    (metrics.todayUsageMb / metrics.dailyLimitMb).coerceIn(0.02f, 1.0f)
+                val usageFraction = if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
+                    (currentUsageMb / metrics.dailyLimitMb).coerceIn(0.02f, 1.0f)
                 } else {
-                    ((metrics.todayUsageMb / 5120f).coerceIn(0.04f, 1.0f))
+                    0.04f // Neutral state: subtle minimal notch, not full!
                 }
                 val animatedUsageFraction by animateFloatAsState(
                     targetValue = usageFraction,
@@ -319,7 +516,7 @@ fun WifiMonitorCockpitContent(
                             val endX = arcCenter.x + outerR * cos(tickAngleRad).toFloat()
                             val endY = arcCenter.y + outerR * sin(tickAngleRad).toFloat()
 
-                            val tickColor = if (metrics.isLimitExceeded) alertPink else if (metrics.isNearLimit) signalOrange else neonCyan
+                            val tickColor = if (isLimitExceeded) alertPink else if (isNearLimit) signalOrange else neonCyan
                             drawLine(
                                 color = if (isTickActive) tickColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
                                 start = Offset(startX, startY),
@@ -339,9 +536,9 @@ fun WifiMonitorCockpitContent(
                         )
 
                         // Active Foreground Arc
-                        val arcGradient = if (metrics.isLimitExceeded) {
+                        val arcGradient = if (isLimitExceeded) {
                             Brush.sweepGradient(0.0f to alertPink, 1.0f to alertPink)
-                        } else if (metrics.isNearLimit) {
+                        } else if (isNearLimit) {
                             Brush.sweepGradient(0.0f to signalOrange, 1.0f to alertPink)
                         } else {
                             Brush.sweepGradient(
@@ -369,7 +566,7 @@ fun WifiMonitorCockpitContent(
                                 center = Offset(tipX, tipY)
                             )
                             drawCircle(
-                                color = if (metrics.isLimitExceeded) alertPink else neonCyan,
+                                color = if (isLimitExceeded) alertPink else neonCyan,
                                 radius = 6.dp.toPx(),
                                 center = Offset(tipX, tipY)
                             )
@@ -381,33 +578,50 @@ fun WifiMonitorCockpitContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        if (metrics.dailyLimitMb > 0f) {
-                            val percentInt = (metrics.dailyLimitPercent * 100).toInt()
+                        if (!metrics.hasUsagePermission || currentUsageBytes == null) {
+                            Text(
+                                text = "—",
+                                color = inkLight,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = if (!metrics.hasUsagePermission) "NO ACCESS" else "NO DATA",
+                                color = inkDim,
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                        } else if (metrics.dailyLimitMb > 0f) {
+                            val percentInt = (usageRatio * 100).toInt()
                             Text(
                                 text = "$percentInt%",
-                                color = if (metrics.isLimitExceeded) alertPink else inkLight,
+                                color = if (isLimitExceeded) alertPink else inkLight,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = (-0.5).sp
                             )
                             Text(
                                 text = "OF LIMIT",
-                                color = if (metrics.isLimitExceeded) alertPink else neonCyan,
+                                color = if (isLimitExceeded) alertPink else neonCyan,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
                             )
                         } else {
+                            val formatted = currentUsageFormatted
+                            val numberPart = formatted.substringBefore(" ")
+                            val unitPart = formatted.substringAfter(" ", "MB")
                             Text(
-                                text = metrics.todayUsageFormatted.substringBefore(" "),
+                                text = numberPart,
                                 color = inkLight,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = (-0.5).sp
                             )
                             Text(
-                                text = metrics.todayUsageFormatted.substringAfter(" ", "MB"),
-                                color = neonCyan,
+                                text = unitPart,
+                                color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
@@ -455,7 +669,7 @@ fun WifiMonitorCockpitContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(id = R.string.daily_usage_title),
+                            text = if (selectedTab == NetworkMonitorTab.MOBILE) "DAILY MOBILE USAGE" else stringResource(id = R.string.daily_usage_title),
                             color = inkDim,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -481,8 +695,8 @@ fun WifiMonitorCockpitContent(
                     Spacer(modifier = Modifier.height(3.dp))
 
                     Text(
-                        text = metrics.todayUsageFormatted,
-                        color = neonCyan,
+                        text = currentUsageFormatted,
+                        color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = (-0.5).sp
@@ -490,15 +704,15 @@ fun WifiMonitorCockpitContent(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    if (metrics.dailyLimitMb > 0f) {
-                        val remainingMb = (metrics.dailyLimitMb - metrics.todayUsageMb).coerceAtLeast(0f)
+                    if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
+                        val remainingMb = (metrics.dailyLimitMb - currentUsageMb).coerceAtLeast(0f)
                         val remainingStr = if (remainingMb >= 1024f) {
                             "%.2f GB".format(remainingMb / 1024f)
                         } else {
                             "%.0f MB".format(remainingMb)
                         }
-                        val limitColor = if (metrics.isLimitExceeded) alertPink else emeraldGreen
-                        val limitLabel = if (metrics.isLimitExceeded) stringResource(R.string.wifi_quota_exceeded) else stringResource(R.string.wifi_quota_remaining, remainingStr)
+                        val limitColor = if (isLimitExceeded) alertPink else emeraldGreen
+                        val limitLabel = if (isLimitExceeded) stringResource(R.string.wifi_quota_exceeded) else stringResource(R.string.wifi_quota_remaining, remainingStr)
                         Text(
                             text = limitLabel,
                             color = limitColor,
@@ -508,7 +722,7 @@ fun WifiMonitorCockpitContent(
                     } else {
                         Text(
                             text = stringResource(id = R.string.limit_unlimited),
-                            color = emeraldGreen,
+                            color = inkDim,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -953,8 +1167,7 @@ fun WifiMonitorCockpitContent(
                                     Text(stringResource(R.string.wifi_metric_link_band), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(modifier = Modifier.height(5.dp))
-                                val bandDisplay = if (metrics.frequencyBand.isNotEmpty()) metrics.frequencyBand else "Wi-Fi"
-                                Text(stringResource(R.string.wifi_speed_band_format, metrics.linkSpeedMbps, bandDisplay), color = neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(metrics.linkAndBand, color = neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                                     listOf(6.dp, 10.dp, 8.dp, 11.dp).forEach { h ->
@@ -995,7 +1208,7 @@ fun WifiMonitorCockpitContent(
 
                 else -> {
                     // DISPLAY_ALL:
-                    // Pod 1: Daily WiFi Usage (00:00 - Now)
+                    // Pod 1: Daily Usage for Selected Tab (00:00 - Now)
                     Card(
                         modifier = Modifier
                             .weight(1f)
@@ -1035,10 +1248,10 @@ fun WifiMonitorCockpitContent(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Default.DataUsage, contentDescription = null, tint = neonCyan, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(id = R.string.daily_usage_title), color = inkDim, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Text(if (selectedTab == NetworkMonitorTab.MOBILE) "DAILY MOBILE" else "DAILY WI-FI", color = inkDim, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 }
                                 Spacer(modifier = Modifier.height(5.dp))
-                                Text(metrics.todayUsageFormatted, color = neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(currentUsageFormatted, color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
                                     listOf(5.dp, 9.dp, 12.dp, 7.dp).forEach { h ->
@@ -1055,7 +1268,7 @@ fun WifiMonitorCockpitContent(
                             .weight(1f)
                             .border(
                                 1.dp,
-                                if (metrics.isLimitExceeded) alertPink.copy(alpha = alertPulseAlpha) else limitBorderColor.copy(alpha = 0.25f),
+                                if (isLimitExceeded) alertPink.copy(alpha = alertPulseAlpha) else limitBorderColor.copy(alpha = 0.25f),
                                 RoundedCornerShape(14.dp)
                             )
                             .clickable { onOpenSettings() },
@@ -1070,16 +1283,16 @@ fun WifiMonitorCockpitContent(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(if (metrics.isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed, contentDescription = null, tint = limitBorderColor, modifier = Modifier.size(11.dp))
+                                    Icon(if (isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed, contentDescription = null, tint = limitBorderColor, modifier = Modifier.size(11.dp))
                                     Text(stringResource(id = R.string.daily_limit_title), color = inkDim, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 }
                                 Spacer(modifier = Modifier.height(5.dp))
                                 Text(
-                                    text = if (metrics.dailyLimitMb > 0f) {
-                                        val percentInt = (metrics.dailyLimitPercent * 100).toInt()
+                                    text = if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
+                                        val percentInt = (usageRatio * 100).toInt()
                                         stringResource(id = R.string.daily_limit_used_fmt, percentInt)
                                     } else {
-                                        stringResource(id = R.string.daily_limit_none)
+                                        stringResource(id = R.string.limit_unlimited)
                                     },
                                     color = limitBorderColor,
                                     fontSize = 11.sp,
@@ -1098,7 +1311,7 @@ fun WifiMonitorCockpitContent(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth(fraction = metrics.dailyLimitPercent.coerceIn(0f, 1f))
+                                                .fillMaxWidth(fraction = usageRatio.coerceIn(0f, 1f))
                                                 .fillMaxHeight()
                                                 .clip(RoundedCornerShape(3.dp))
                                                 .background(limitBorderColor)
@@ -1183,14 +1396,14 @@ fun WifiMonitorCockpitContent(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = stringResource(id = R.string.wifi_usage_sync_banner),
+                        text = stringResource(id = R.string.network_usage_perm_desc),
                         color = inkLight,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
-                    text = stringResource(id = R.string.wifi_usage_sync_action),
+                    text = stringResource(id = R.string.network_usage_grant_btn),
                     color = neonCyan,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -1201,13 +1414,13 @@ fun WifiMonitorCockpitContent(
 
         // 4. Limit Alert Banners (Animated pulse when approaching or exceeded)
         AnimatedVisibility(
-            visible = (metrics.isLimitExceeded || metrics.isNearLimit) && displayMode != WifiMonitorPreferences.DISPLAY_SPEED_ONLY,
+            visible = (isLimitExceeded || isNearLimit) && displayMode != WifiMonitorPreferences.DISPLAY_SPEED_ONLY && currentUsageBytes != null,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
-            val alertBannerColor = if (metrics.isLimitExceeded) alertPink else signalOrange
-            val percentInt = (metrics.dailyLimitPercent * 100).toInt()
-            val bannerText = if (metrics.isLimitExceeded) {
+            val alertBannerColor = if (isLimitExceeded) alertPink else signalOrange
+            val percentInt = (usageRatio * 100).toInt()
+            val bannerText = if (isLimitExceeded) {
                 stringResource(id = R.string.daily_limit_exceeded, percentInt)
             } else {
                 stringResource(id = R.string.daily_limit_warning, percentInt)
@@ -1303,6 +1516,7 @@ fun WifiMonitorCockpitContent(
         if (showMonthlyTracker) {
             WifiMonthlyTrackerDialog(
                 context = context,
+                initialTab = selectedTab,
                 onDismiss = { showMonthlyTracker = false }
             )
         }

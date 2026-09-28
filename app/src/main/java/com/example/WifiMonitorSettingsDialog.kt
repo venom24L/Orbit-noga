@@ -45,6 +45,7 @@ fun WifiMonitorSettingsDialog(
     var isPingEnabled by remember { mutableStateOf(WifiMonitorPreferences.isPingEnabled(context)) }
     var isAdaptiveEnabled by remember { mutableStateOf(WifiMonitorPreferences.isAdaptiveRefreshEnabled(context)) }
     var isSpeedUnitBits by remember { mutableStateOf(WifiMonitorPreferences.isSpeedUnitBits(context)) }
+    var billingCycleDay by remember { mutableStateOf(WifiMonitorPreferences.getBillingCycleStartDay(context)) }
     val hasUsagePerm = remember { WifiMonitorManager.hasUsageStatsPermission(context) }
 
     var customInputText by remember {
@@ -211,6 +212,84 @@ fun WifiMonitorSettingsDialog(
                     ),
                     shape = RoundedCornerShape(12.dp)
                 )
+
+                Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // SECTION: Billing Cycle Start Day
+                Text(
+                    text = stringResource(id = R.string.billing_cycle_title),
+                    color = inkLight,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(id = R.string.billing_cycle_desc),
+                    color = inkDim,
+                    fontSize = 11.sp
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.04f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "Day $billingCycleDay of month",
+                            color = neonCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Starts 00:00 local time",
+                            color = inkDim,
+                            fontSize = 9.sp
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IconButton(
+                            onClick = { if (billingCycleDay > 1) billingCycleDay-- },
+                            enabled = billingCycleDay > 1,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = if (billingCycleDay > 1) neonCyan else inkDim.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(neonCyan.copy(alpha = 0.15f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$billingCycleDay",
+                                color = neonCyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (billingCycleDay < 31) billingCycleDay++ },
+                            enabled = billingCycleDay < 31,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Increase", tint = if (billingCycleDay < 31) neonCyan else inkDim.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
                 HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
@@ -500,6 +579,7 @@ fun WifiMonitorSettingsDialog(
                 Button(
                     onClick = {
                         WifiMonitorPreferences.setDailyLimitMb(context, currentLimitMb)
+                        WifiMonitorPreferences.setBillingCycleStartDay(context, billingCycleDay)
                         WifiMonitorPreferences.setDisplayMode(context, currentDisplayMode)
                         WifiMonitorPreferences.setPingEnabled(context, isPingEnabled)
                         WifiMonitorPreferences.setAdaptiveRefreshEnabled(context, isAdaptiveEnabled)
