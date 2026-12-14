@@ -24,5 +24,8 @@ class OrbitApp : Application() {
 
         // Initialize and sync custom persistent shortcut notification if enabled
         ShortcutNotificationManager.init(this)
+
+        // Ensure Wi-Fi per-SSID foreground tracker starts if enabled
+        com.example.wifi.WifiUsageTrackerService.syncServiceState(this)
     }
 }

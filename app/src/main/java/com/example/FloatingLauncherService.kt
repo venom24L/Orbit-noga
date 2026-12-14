@@ -177,6 +177,25 @@ class FloatingLauncherService : Service() {
                 manager.notify(NOTIFICATION_ID, notif)
             }
         }
+
+        /**
+         * Starts the persistent floating launcher service when overlay permission is granted.
+         * Safe to invoke from boot receivers and Activity lifecycle callbacks.
+         */
+        fun startIfPermitted(context: Context) {
+            val appCtx = context.applicationContext
+            if (!Settings.canDrawOverlays(appCtx)) return
+            try {
+                val intent = Intent(appCtx, FloatingLauncherService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    appCtx.startForegroundService(intent)
+                } else {
+                    appCtx.startService(intent)
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to start FloatingLauncherService", t)
+            }
+        }
     }
 
     override fun onCreate() {
@@ -217,11 +236,11 @@ class FloatingLauncherService : Service() {
             return START_NOT_STICKY
         }
         createNotificationChannel()
-        // Default foreground start: bubble service, specialUse type.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Default foreground start: bubble service, specialUse type on Android 14+.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                NOTIFICATION_ID, 
-                buildNotification(isBubbleHidden), 
+                NOTIFICATION_ID,
+                buildNotification(isBubbleHidden),
                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
@@ -248,13 +267,19 @@ class FloatingLauncherService : Service() {
                 if (Settings.canDrawOverlays(this)) {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     manager.notify(NOTIFICATION_ID, buildNotification(isBubbleHidden))
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         try {
                             startForeground(
                                 NOTIFICATION_ID,
                                 buildNotification(isBubbleHidden),
                                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                             )
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error re-attaching foreground notification", e)
+                        }
+                    } else {
+                        try {
+                            startForeground(NOTIFICATION_ID, buildNotification(isBubbleHidden))
                         } catch (e: Exception) {
                             Log.e(TAG, "Error re-attaching foreground notification", e)
                         }
@@ -283,13 +308,19 @@ class FloatingLauncherService : Service() {
         }
         if (resultData != null) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val combinedType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
                             android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                     startForeground(
                         CAPTURE_NOTIFICATION_ID,
                         buildCaptureNotification(),
                         combinedType
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        CAPTURE_NOTIFICATION_ID,
+                        buildCaptureNotification(),
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                     )
                 } else {
                     startForeground(CAPTURE_NOTIFICATION_ID, buildCaptureNotification())
@@ -344,13 +375,19 @@ class FloatingLauncherService : Service() {
         //    this session, but we still need the foreground service type to be active
         //    while we capture.
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val combinedType = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
                         android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 startForeground(
                     CAPTURE_NOTIFICATION_ID,
                     buildCaptureNotification(),
                     combinedType
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    CAPTURE_NOTIFICATION_ID,
+                    buildCaptureNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 )
             } else {
                 startForeground(CAPTURE_NOTIFICATION_ID, buildCaptureNotification())
@@ -479,7 +516,7 @@ class FloatingLauncherService : Service() {
             Log.w(TAG, "showBubble() threw during restore", t)
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID,
                     buildNotification(isBubbleHidden),

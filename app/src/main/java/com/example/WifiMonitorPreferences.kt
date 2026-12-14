@@ -2,8 +2,8 @@ package com.example
 
 import android.content.Context
 import android.net.TrafficStats
-import java.text.SimpleDateFormat
-import java.util.Date
+import android.os.SystemClock
+import java.time.LocalDate
 import java.util.Locale
 
 object WifiMonitorPreferences {
@@ -27,10 +27,15 @@ object WifiMonitorPreferences {
     private const val KEY_USAGE_TRACK_DATE = "key_usage_track_date"
     private const val KEY_ACCUMULATED_TODAY_BYTES = "key_accumulated_today_bytes"
     private const val KEY_LAST_WIFI_BOOT_BYTES = "key_last_wifi_boot_bytes"
+    private const val KEY_LAST_WIFI_ELAPSED_MS = "key_last_wifi_elapsed_ms"
+
+    private const val KEY_MOBILE_TRACK_DATE = "key_mobile_track_date"
+    private const val KEY_ACCUMULATED_MOBILE_TODAY_BYTES = "key_accumulated_mobile_today_bytes"
+    private const val KEY_LAST_MOBILE_BOOT_BYTES = "key_last_mobile_boot_bytes"
+    private const val KEY_LAST_MOBILE_ELAPSED_MS = "key_last_mobile_elapsed_ms"
 
     private fun getTodayDateString(): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        return sdf.format(Date())
+        return LocalDate.now().toString()
     }
 
     fun getSelectedMode(context: Context): String {
@@ -149,6 +154,7 @@ object WifiMonitorPreferences {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val todayStr = getTodayDateString()
         val savedDate = prefs.getString(KEY_USAGE_TRACK_DATE, "")
+        val nowElapsed = SystemClock.elapsedRealtime()
 
         val totalRx = TrafficStats.getTotalRxBytes()
         val totalTx = TrafficStats.getTotalTxBytes()
@@ -165,6 +171,7 @@ object WifiMonitorPreferences {
         val currentWifiBoot = wifiRx + wifiTx
 
         val lastBootBytes = prefs.getLong(KEY_LAST_WIFI_BOOT_BYTES, -1L)
+        val lastElapsed = prefs.getLong(KEY_LAST_WIFI_ELAPSED_MS, 0L)
         var accumulatedToday = prefs.getLong(KEY_ACCUMULATED_TODAY_BYTES, 0L)
 
         if (savedDate != todayStr) {
@@ -177,35 +184,123 @@ object WifiMonitorPreferences {
                 .putString(KEY_USAGE_TRACK_DATE, todayStr)
                 .putLong(KEY_ACCUMULATED_TODAY_BYTES, 0L)
                 .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
                 .apply()
             return 0L
         }
 
-        if (lastBootBytes < 0L) {
-            // Baseline initialization on first run of the day
+        val rebooted = lastElapsed > 0L && nowElapsed < lastElapsed
+        if (lastBootBytes < 0L || rebooted || currentWifiBoot < lastBootBytes) {
+            // Baseline initialization or counter reset on reboot/counter-drop: start fresh baseline, add 0
             prefs.edit()
                 .putString(KEY_USAGE_TRACK_DATE, todayStr)
                 .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
                 .apply()
             return accumulatedToday
         }
 
-        val delta = if (currentWifiBoot >= lastBootBytes) {
-            currentWifiBoot - lastBootBytes
-        } else {
-            // Device rebooted: currentWifiBoot began from 0
-            currentWifiBoot
-        }
-
+        val delta = currentWifiBoot - lastBootBytes
         if (delta > 0L) {
             accumulatedToday += delta
             prefs.edit()
                 .putLong(KEY_ACCUMULATED_TODAY_BYTES, accumulatedToday)
                 .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
+                .putLong("hist_day_$todayStr", accumulatedToday)
                 .apply()
+        } else if (lastElapsed == 0L) {
+            prefs.edit().putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed).apply()
         }
 
         return accumulatedToday
+    }
+
+    @Synchronized
+    fun syncWifiTodayFloor(context: Context, floorBytes: Long): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val todayStr = getTodayDateString()
+        val savedDate = prefs.getString(KEY_USAGE_TRACK_DATE, "")
+        val current = if (savedDate == todayStr) prefs.getLong(KEY_ACCUMULATED_TODAY_BYTES, 0L) else 0L
+        if (floorBytes > current) {
+            prefs.edit()
+                .putString(KEY_USAGE_TRACK_DATE, todayStr)
+                .putLong(KEY_ACCUMULATED_TODAY_BYTES, floorBytes)
+                .putLong("hist_day_$todayStr", floorBytes)
+                .apply()
+            return floorBytes
+        }
+        return current
+    }
+
+    @Synchronized
+    fun updateMobileTrafficDelta(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val todayStr = getTodayDateString()
+        val savedDate = prefs.getString(KEY_MOBILE_TRACK_DATE, "")
+        val nowElapsed = SystemClock.elapsedRealtime()
+
+        val mobileRx = TrafficStats.getMobileRxBytes()
+        val mobileTx = TrafficStats.getMobileTxBytes()
+        if (mobileRx < 0L || mobileTx < 0L) {
+            return getAccumulatedMobileTodayBytes(context)
+        }
+        val currentMobileBoot = mobileRx + mobileTx
+        val lastBootBytes = prefs.getLong(KEY_LAST_MOBILE_BOOT_BYTES, -1L)
+        val lastElapsed = prefs.getLong(KEY_LAST_MOBILE_ELAPSED_MS, 0L)
+        var accumulatedToday = prefs.getLong(KEY_ACCUMULATED_MOBILE_TODAY_BYTES, 0L)
+
+        if (savedDate != todayStr) {
+            if (!savedDate.isNullOrEmpty() && accumulatedToday > 0L) {
+                prefs.edit().putLong("hist_mobile_day_$savedDate", accumulatedToday).apply()
+            }
+            prefs.edit()
+                .putString(KEY_MOBILE_TRACK_DATE, todayStr)
+                .putLong(KEY_ACCUMULATED_MOBILE_TODAY_BYTES, 0L)
+                .putLong(KEY_LAST_MOBILE_BOOT_BYTES, currentMobileBoot)
+                .putLong(KEY_LAST_MOBILE_ELAPSED_MS, nowElapsed)
+                .apply()
+            return 0L
+        }
+
+        val rebooted = lastElapsed > 0L && nowElapsed < lastElapsed
+        if (lastBootBytes < 0L || rebooted || currentMobileBoot < lastBootBytes) {
+            prefs.edit()
+                .putString(KEY_MOBILE_TRACK_DATE, todayStr)
+                .putLong(KEY_LAST_MOBILE_BOOT_BYTES, currentMobileBoot)
+                .putLong(KEY_LAST_MOBILE_ELAPSED_MS, nowElapsed)
+                .apply()
+            return accumulatedToday
+        }
+
+        val delta = currentMobileBoot - lastBootBytes
+        if (delta > 0L) {
+            accumulatedToday += delta
+            prefs.edit()
+                .putLong(KEY_ACCUMULATED_MOBILE_TODAY_BYTES, accumulatedToday)
+                .putLong(KEY_LAST_MOBILE_BOOT_BYTES, currentMobileBoot)
+                .putLong(KEY_LAST_MOBILE_ELAPSED_MS, nowElapsed)
+                .putLong("hist_mobile_day_$todayStr", accumulatedToday)
+                .apply()
+        }
+        return accumulatedToday
+    }
+
+    fun getAccumulatedMobileTodayBytes(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val todayStr = getTodayDateString()
+        val savedDate = prefs.getString(KEY_MOBILE_TRACK_DATE, "")
+        return if (savedDate == todayStr) {
+            prefs.getLong(KEY_ACCUMULATED_MOBILE_TODAY_BYTES, 0L)
+        } else {
+            0L
+        }
+    }
+
+    fun getHistoricalMobileDayBytes(context: Context, year: Int, month: Int, day: Int): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val dateStr = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
+        return prefs.getLong("hist_mobile_day_$dateStr", 0L)
     }
 
     /**

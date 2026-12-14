@@ -10,7 +10,14 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Process
 import android.telephony.TelephonyManager
+import com.example.data.OrbitDatabase
+import com.example.wifi.WifiSsidResolver
+import com.example.wifi.WifiSsidTrackerEngine
+import com.example.wifi.WifiUsageTrackerService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -133,7 +140,70 @@ object WifiMonitorManager {
     private var lastUsageQueryTimestamp = 0L
     private var cachedTodayWifiBytes: Long? = null
     private var cachedTodayMobileBytes: Long? = null
+    private var liveWifiAtNsmAnchor = 0L
+    private var liveMobileAtNsmAnchor = 0L
     private var cachedUsageDate: String = ""
+
+    private val _todayWifiTotalFlow = MutableStateFlow(0L)
+    val todayWifiTotalFlow: StateFlow<Long> = _todayWifiTotalFlow.asStateFlow()
+
+    suspend fun refreshTodayWifiTotalBytes(context: Context): Long = withContext(Dispatchers.IO) {
+        val todayStr = LocalDate.now().toString()
+        val nowMillis = System.currentTimeMillis()
+        val hasUsagePerm = hasUsageStatsPermission(context)
+
+        val prefsLiveWifi = WifiMonitorPreferences.updateTrafficDelta(context)
+        val roomTodayWifi = try {
+            OrbitDatabase.getDatabase(context.applicationContext)
+                .wifiSsidUsageDao()
+                .getUsageForDate(todayStr)
+                .sumOf { it.bytesUsed }
+        } catch (_: Throwable) {
+            0L
+        }
+        val liveWifiToday = WifiMonitorPreferences.syncWifiTodayFloor(
+            context,
+            maxOf(prefsLiveWifi, roomTodayWifi)
+        )
+
+        if (cachedUsageDate != todayStr) {
+            cachedTodayWifiBytes = null
+            cachedTodayMobileBytes = null
+            liveWifiAtNsmAnchor = 0L
+            liveMobileAtNsmAnchor = 0L
+            cachedUsageDate = todayStr
+        }
+
+        if (hasUsagePerm && (cachedTodayWifiBytes == null || nowMillis - lastUsageQueryTimestamp >= 15_000L)) {
+            val todayStart = WifiMonitorPreferences.getTodayStartEpoch()
+            val nsmWifi = queryDeviceUsageBytes(
+                context = context,
+                networkType = ConnectivityManager.TYPE_WIFI,
+                startTime = todayStart,
+                endTime = nowMillis
+            )
+            if (nsmWifi != null) {
+                val prevNsmWifi = cachedTodayWifiBytes
+                if (prevNsmWifi == null || nsmWifi > prevNsmWifi) {
+                    cachedTodayWifiBytes = nsmWifi
+                    liveWifiAtNsmAnchor = liveWifiToday
+                }
+            }
+            lastUsageQueryTimestamp = nowMillis
+        } else if (!hasUsagePerm) {
+            cachedTodayWifiBytes = null
+            liveWifiAtNsmAnchor = 0L
+        }
+
+        val anchor = cachedTodayWifiBytes
+        val total = if (hasUsagePerm && anchor != null) {
+            maxOf(anchor, anchor + (liveWifiToday - liveWifiAtNsmAnchor).coerceAtLeast(0L))
+        } else {
+            liveWifiToday
+        }
+        _todayWifiTotalFlow.value = total
+        total
+    }
 
     /**
      * Checks whether the user has granted the special PACKAGE_USAGE_STATS permission
@@ -313,8 +383,18 @@ object WifiMonitorManager {
         val caps = cm?.getNetworkCapabilities(activeNetwork)
 
         val isConnected = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        val isWifi = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-        val isMobile = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val isWifiByCaps = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val ssidSnapshot = if (isWifiByCaps || (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))) {
+            WifiSsidResolver.resolveSnapshot(
+                context = context,
+                capabilitiesOverride = WifiUsageTrackerService.latestWifiCapabilities,
+                knownSsidOverride = WifiUsageTrackerService.latestKnownSsid
+            )
+        } else {
+            null
+        }
+        val isWifi = isWifiByCaps || (ssidSnapshot?.isWifiConnected == true)
+        val isMobile = !isWifi && caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
         // 1. Wi-Fi Band & Signal Level
         var linkSpeed = 0
@@ -335,8 +415,10 @@ object WifiMonitorManager {
                 val rawLink = info?.linkSpeed ?: -1
                 linkSpeed = if (rawLink > 0) {
                     rawLink
-                } else {
+                } else if (caps != null) {
                     caps.linkDownstreamBandwidthKbps / 1000
+                } else {
+                    0
                 }
                 val rssi = info?.rssi ?: -70
                 signalLevel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && caps != null) {
@@ -344,7 +426,11 @@ object WifiMonitorManager {
                 } else {
                     WifiManager.calculateSignalLevel(rssi, 5).coerceIn(0, 4)
                 }
-                wifiSsid = getWifiSsid(context, frequencyBand)
+                val capSsid = WifiSsidResolver.extractSsidFromCapabilities(caps)
+                    ?: WifiSsidResolver.extractSsidFromCapabilities(WifiUsageTrackerService.latestWifiCapabilities)
+                    ?: WifiUsageTrackerService.latestKnownSsid
+                    ?: ssidSnapshot?.ssid
+                wifiSsid = capSsid ?: getWifiSsid(context, frequencyBand)
             } catch (_: Throwable) {}
         }
 
@@ -449,45 +535,104 @@ object WifiMonitorManager {
         val (dlVal, dlUnit) = formatSpeedComponents(downloadBps, useBits)
         val (ulVal, ulUnit) = formatSpeedComponents(uploadBps, useBits)
 
-        // 5. Daily Usage Calculation via NetworkStatsManager (per-day, starting at 00:00:00 local time)
+        // 5. Daily Usage Calculation: Combine instant TrafficStats / Room tracking with NetworkStatsManager OS Sync
         val hasUsagePerm = hasUsageStatsPermission(context)
         val todayStr = LocalDate.now().toString()
         val nowMillis = System.currentTimeMillis()
 
-        // Note: The Android system updates network stats periodically, so a small delay vs. real-time is expected.
+        if (WifiSsidResolver.hasSsidPermission(context)) {
+            try {
+                WifiSsidTrackerEngine.getInstance(context.applicationContext).syncCurrentState(
+                    context = context.applicationContext,
+                    capabilitiesOverride = WifiUsageTrackerService.latestWifiCapabilities ?: caps,
+                    forceNsmQuery = forceUsageQuery
+                )
+            } catch (_: Throwable) {}
+        }
+
+        val prefsLiveWifi = WifiMonitorPreferences.updateTrafficDelta(context)
+        val roomTodayWifi = try {
+            OrbitDatabase.getDatabase(context.applicationContext)
+                .wifiSsidUsageDao()
+                .getUsageForDate(todayStr)
+                .sumOf { it.bytesUsed }
+        } catch (_: Throwable) {
+            0L
+        }
+        val liveWifiToday = WifiMonitorPreferences.syncWifiTodayFloor(
+            context,
+            maxOf(prefsLiveWifi, roomTodayWifi)
+        )
+        val liveMobileToday = WifiMonitorPreferences.updateMobileTrafficDelta(context)
+
+        if (cachedUsageDate != todayStr) {
+            cachedTodayWifiBytes = null
+            cachedTodayMobileBytes = null
+            liveWifiAtNsmAnchor = 0L
+            liveMobileAtNsmAnchor = 0L
+            cachedUsageDate = todayStr
+        }
+
         val shouldQueryUsage = forceUsageQuery ||
-                (cachedUsageDate != todayStr) ||
                 (nowMillis - lastUsageQueryTimestamp >= 30_000L) ||
                 (cachedTodayWifiBytes == null)
 
         if (hasUsagePerm && shouldQueryUsage) {
             val todayStart = WifiMonitorPreferences.getTodayStartEpoch()
-            cachedTodayWifiBytes = queryDeviceUsageBytes(
+            val nsmWifi = queryDeviceUsageBytes(
                 context = context,
                 networkType = ConnectivityManager.TYPE_WIFI,
                 startTime = todayStart,
                 endTime = nowMillis
             )
-            cachedTodayMobileBytes = queryDeviceUsageBytes(
+            if (nsmWifi != null) {
+                val prevNsmWifi = cachedTodayWifiBytes
+                if (prevNsmWifi == null || nsmWifi > prevNsmWifi) {
+                    cachedTodayWifiBytes = nsmWifi
+                    liveWifiAtNsmAnchor = liveWifiToday
+                }
+            }
+            val nsmMobile = queryDeviceUsageBytes(
                 context = context,
                 networkType = ConnectivityManager.TYPE_MOBILE,
                 startTime = todayStart,
                 endTime = nowMillis
             )
-            cachedUsageDate = todayStr
+            if (nsmMobile != null) {
+                val prevNsmMobile = cachedTodayMobileBytes
+                if (prevNsmMobile == null || nsmMobile > prevNsmMobile) {
+                    cachedTodayMobileBytes = nsmMobile
+                    liveMobileAtNsmAnchor = liveMobileToday
+                }
+            }
             lastUsageQueryTimestamp = nowMillis
         } else if (!hasUsagePerm) {
             cachedTodayWifiBytes = null
             cachedTodayMobileBytes = null
+            liveWifiAtNsmAnchor = 0L
+            liveMobileAtNsmAnchor = 0L
         }
 
-        val todayWifiBytes = cachedTodayWifiBytes
+        val nsmWifiAnchor = cachedTodayWifiBytes
+        val todayWifiBytes: Long = if (hasUsagePerm && nsmWifiAnchor != null) {
+            val deltaSinceAnchor = (liveWifiToday - liveWifiAtNsmAnchor).coerceAtLeast(0L)
+            maxOf(nsmWifiAnchor, nsmWifiAnchor + deltaSinceAnchor)
+        } else {
+            liveWifiToday
+        }
+        _todayWifiTotalFlow.value = todayWifiBytes
         val todayWifiFormatted = formatNetworkUsage(todayWifiBytes)
-        val todayWifiMb = if (todayWifiBytes != null) (todayWifiBytes.toDouble() / (1024.0 * 1024.0)).toFloat() else 0f
+        val todayWifiMb = (todayWifiBytes.toDouble() / (1024.0 * 1024.0)).toFloat()
 
-        val todayMobileBytes = cachedTodayMobileBytes
+        val nsmMobileAnchor = cachedTodayMobileBytes
+        val todayMobileBytes: Long = if (hasUsagePerm && nsmMobileAnchor != null) {
+            val deltaSinceAnchor = (liveMobileToday - liveMobileAtNsmAnchor).coerceAtLeast(0L)
+            maxOf(nsmMobileAnchor, nsmMobileAnchor + deltaSinceAnchor)
+        } else {
+            liveMobileToday
+        }
         val todayMobileFormatted = formatNetworkUsage(todayMobileBytes)
-        val todayMobileMb = if (todayMobileBytes != null) (todayMobileBytes.toDouble() / (1024.0 * 1024.0)).toFloat() else 0f
+        val todayMobileMb = (todayMobileBytes.toDouble() / (1024.0 * 1024.0)).toFloat()
 
         val activeBytes = if (isMobile) todayMobileBytes else todayWifiBytes
         val activeFormatted = if (isMobile) todayMobileFormatted else todayWifiFormatted
@@ -726,7 +871,38 @@ object WifiMonitorManager {
         if (stats != null) {
             Pair(stats.rxBytes, stats.txBytes)
         } else {
-            null
+            val zone = ZoneId.systemDefault()
+            val startDate = java.time.Instant.ofEpochMilli(cycleStart).atZone(zone).toLocalDate()
+            val todayDate = LocalDate.now(zone)
+            var totalTracked = 0L
+            var cursor = startDate
+            val dao = OrbitDatabase.getDatabase(context.applicationContext).wifiSsidUsageDao()
+            while (!cursor.isAfter(todayDate)) {
+                val dayBytes = if (networkType == ConnectivityManager.TYPE_MOBILE) {
+                    if (cursor == todayDate) {
+                        WifiMonitorPreferences.updateMobileTrafficDelta(context)
+                    } else {
+                        WifiMonitorPreferences.getHistoricalMobileDayBytes(
+                            context, cursor.year, cursor.monthValue - 1, cursor.dayOfMonth
+                        )
+                    }
+                } else {
+                    val roomBytes = try {
+                        dao.getUsageForDate(cursor.toString()).sumOf { it.bytesUsed }
+                    } catch (_: Throwable) { 0L }
+                    val prefBytes = if (cursor == todayDate) {
+                        WifiMonitorPreferences.updateTrafficDelta(context)
+                    } else {
+                        WifiMonitorPreferences.getHistoricalDayBytes(
+                            context, cursor.year, cursor.monthValue - 1, cursor.dayOfMonth
+                        )
+                    }
+                    maxOf(roomBytes, prefBytes)
+                }
+                totalTracked += dayBytes
+                cursor = cursor.plusDays(1)
+            }
+            Pair(totalTracked, 0L)
         }
     }
 
@@ -743,6 +919,7 @@ object WifiMonitorManager {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val nowMillis = System.currentTimeMillis()
+        val dao = OrbitDatabase.getDatabase(context.applicationContext).wifiSsidUsageDao()
 
         val monthCal = Calendar.getInstance().apply {
             clear()
@@ -771,11 +948,35 @@ object WifiMonitorManager {
             var dayRx = 0L
             var dayTx = 0L
 
-            if (!isFuture && hasUsagePermission) {
-                val stats = queryDeviceStatsDetailed(context, networkType, startTime, endTime)
-                if (stats != null) {
-                    dayRx = stats.rxBytes
-                    dayTx = stats.txBytes
+            if (!isFuture) {
+                if (hasUsagePermission) {
+                    val stats = queryDeviceStatsDetailed(context, networkType, startTime, endTime)
+                    if (stats != null) {
+                        dayRx = stats.rxBytes
+                        dayTx = stats.txBytes
+                    }
+                }
+                val trackedBytes = if (networkType == ConnectivityManager.TYPE_MOBILE) {
+                    if (isToday) {
+                        WifiMonitorPreferences.updateMobileTrafficDelta(context)
+                    } else {
+                        WifiMonitorPreferences.getHistoricalMobileDayBytes(context, year, month, day)
+                    }
+                } else {
+                    val roomDay = try {
+                        dao.getUsageForDate(dayDate.toString()).sumOf { it.bytesUsed }
+                    } catch (_: Throwable) { 0L }
+                    val prefDay = if (isToday) {
+                        WifiMonitorPreferences.updateTrafficDelta(context)
+                    } else {
+                        WifiMonitorPreferences.getHistoricalDayBytes(context, year, month, day)
+                    }
+                    maxOf(roomDay, prefDay)
+                }
+
+                val osTotal = dayRx + dayTx
+                if (trackedBytes > osTotal) {
+                    dayRx += (trackedBytes - osTotal)
                 }
             }
 
@@ -791,6 +992,7 @@ object WifiMonitorManager {
                 set(year, month, day)
             }
 
+            val showDash = !hasUsagePermission && !isFuture && totalDay == 0L && !isToday
             dayList.add(
                 DayWifiUsage(
                     dayOfMonth = day,
@@ -799,9 +1001,9 @@ object WifiMonitorManager {
                     rxBytes = dayRx,
                     txBytes = dayTx,
                     totalBytes = totalDay,
-                    totalFormatted = if (!hasUsagePermission && !isFuture) "—" else formatNetworkUsage(totalDay),
-                    rxFormatted = if (!hasUsagePermission && !isFuture) "—" else formatNetworkUsage(dayRx),
-                    txFormatted = if (!hasUsagePermission && !isFuture) "—" else formatNetworkUsage(dayTx),
+                    totalFormatted = if (showDash) "—" else formatNetworkUsage(totalDay),
+                    rxFormatted = if (showDash) "—" else formatNetworkUsage(dayRx),
+                    txFormatted = if (showDash) "—" else formatNetworkUsage(dayTx),
                     isToday = isToday,
                     isFuture = isFuture,
                     isExceededLimit = isExceeded,
@@ -814,19 +1016,20 @@ object WifiMonitorManager {
         val effectiveDays = if (year == today.year && month == (today.monthValue - 1)) today.dayOfMonth.coerceAtLeast(1) else maxDaysInMonth
         val dailyAvg = if (effectiveDays > 0) totalMonth / effectiveDays else 0L
         val peakDay = dayList.filter { !it.isFuture }.maxByOrNull { it.totalBytes }?.takeIf { it.totalBytes > 0 }
+        val hideMonthSummary = !hasUsagePermission && totalMonth == 0L
 
         MonthWifiSummary(
             year = year,
             month = month,
             monthLabel = monthLabel,
             totalBytes = totalMonth,
-            totalFormatted = if (!hasUsagePermission) "—" else formatNetworkUsage(totalMonth),
+            totalFormatted = if (hideMonthSummary) "—" else formatNetworkUsage(totalMonth),
             rxBytes = monthRx,
-            rxFormatted = if (!hasUsagePermission) "—" else formatNetworkUsage(monthRx),
+            rxFormatted = if (hideMonthSummary) "—" else formatNetworkUsage(monthRx),
             txBytes = monthTx,
-            txFormatted = if (!hasUsagePermission) "—" else formatNetworkUsage(monthTx),
+            txFormatted = if (hideMonthSummary) "—" else formatNetworkUsage(monthTx),
             dailyAverageBytes = dailyAvg,
-            dailyAverageFormatted = if (!hasUsagePermission) "—" else formatNetworkUsage(dailyAvg),
+            dailyAverageFormatted = if (hideMonthSummary) "—" else formatNetworkUsage(dailyAvg),
             peakDay = peakDay,
             days = dayList,
             hasUsagePermission = hasUsagePermission,

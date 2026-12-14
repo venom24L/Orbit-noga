@@ -63,4 +63,26 @@ class OrbitRepository(private val database: OrbitDatabase) {
     suspend fun deleteArtwork(artwork: ArtworkEntry) {
         database.studioArtworkDao().delete(artwork)
     }
+
+    fun observeWifiUsageForDate(date: String): Flow<List<WifiSsidDailyUsage>> {
+        return database.wifiSsidUsageDao().observeUsageForDate(date)
+    }
+
+    suspend fun getWifiUsageForDate(date: String): List<WifiSsidDailyUsage> {
+        return database.wifiSsidUsageDao().getUsageForDate(date)
+    }
+
+    suspend fun recordWifiSsidDelta(
+        date: String,
+        ssid: String,
+        deltaBytes: Long,
+        timestampMs: Long
+    ) {
+        database.wifiSsidUsageDao().recordDelta(
+            date = date,
+            ssid = ssid,
+            deltaBytes = deltaBytes,
+            timestampMs = timestampMs
+        )
+    }
 }

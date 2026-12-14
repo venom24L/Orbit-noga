@@ -443,6 +443,7 @@ fun FloatingWebViewContent(
                             setBackgroundColor(android.graphics.Color.TRANSPARENT)
                             isFocusable = true
                             isFocusableInTouchMode = true
+                            isLongClickable = true
 
                             settings.apply {
                                 javaScriptEnabled = true
@@ -593,6 +594,7 @@ fun FloatingWebViewContent(
 
                     webView.isFocusable = true
                     webView.isFocusableInTouchMode = true
+                    webView.isLongClickable = true
                     webView.setOnTouchListener { v, event ->
                         if (event.action == android.view.MotionEvent.ACTION_DOWN) {
                             lastTouchX = event.x
@@ -939,68 +941,77 @@ fun FloatingWebViewContent(
                                 } else false
                             }
                             else -> {
-                                // For complex AI generation pages (Midjourney, ChatGPT, Copilot, Leonardo, Canvas renders)
+                                // Let WebView handle native long-press text selection & Copy menu!
+                                // Only run AI canvas/image fallback detection when the point is NOT text.
                                 val density = ctx.resources.displayMetrics.density
                                 val cssX = (lastTouchX / density).toInt()
                                 val cssY = (lastTouchY / density).toInt()
                                 val js = """
                                     (function(x, y) {
-                                        function getCleanUrl(u) {
-                                            if (!u) return null;
-                                            var match = u.match(/url\(['"]?(.*?)['"]?\)/);
-                                            return match ? match[1] : u;
-                                        }
-                                        var elements = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
-                                        for (var i = 0; i < elements.length; i++) {
-                                            var el = elements[i];
-                                            if (!el) continue;
-                                            if (el.tagName === 'IMG' && (el.currentSrc || el.src)) {
-                                                var src = el.currentSrc || el.src;
-                                                if (src && !src.startsWith('data:image/svg') && src !== 'about:blank') {
-                                                    window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: src, alt: el.alt || 'AI Picture' }));
+                                        try {
+                                            var sel = window.getSelection ? window.getSelection().toString() : '';
+                                            if (sel && sel.trim().length > 0) return;
+                                            var topEl = document.elementFromPoint(x, y);
+                                            if (!topEl) return;
+                                            if (topEl.isContentEditable || topEl.tagName === 'INPUT' || topEl.tagName === 'TEXTAREA') return;
+                                            for (var c = 0; c < topEl.childNodes.length; c++) {
+                                                var cn = topEl.childNodes[c];
+                                                if (cn.nodeType === 3 && cn.textContent && cn.textContent.trim().length > 0) {
                                                     return;
                                                 }
                                             }
-                                            if (el.tagName === 'CANVAS') {
-                                                try {
-                                                    var cvData = el.toDataURL('image/png');
-                                                    if (cvData && cvData.length > 200) {
-                                                        window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: cvData, alt: 'AI Canvas' }));
-                                                        return;
-                                                    }
-                                                } catch(e) {}
-                                            }
-                                            try {
-                                                var bg = window.getComputedStyle(el).backgroundImage;
-                                                if (bg && bg !== 'none') {
-                                                    var bgUrl = getCleanUrl(bg);
-                                                    if (bgUrl && (bgUrl.startsWith('http') || bgUrl.startsWith('blob:') || bgUrl.startsWith('data:'))) {
-                                                        window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: bgUrl, alt: 'AI Background Image' }));
+                                            if (document.caretRangeFromPoint) {
+                                                var r = document.caretRangeFromPoint(x, y);
+                                                if (r && r.startContainer && r.startContainer.nodeType === 3 &&
+                                                    r.startContainer.textContent && r.startContainer.textContent.trim().length > 0) {
+                                                    var rect = r.getBoundingClientRect();
+                                                    if (rect && x >= rect.left - 12 && x <= rect.right + 12 && y >= rect.top - 12 && y <= rect.bottom + 12) {
                                                         return;
                                                     }
                                                 }
-                                            } catch(e) {}
-                                            var nestedImg = el.querySelector && el.querySelector('img');
-                                            if (nestedImg && (nestedImg.currentSrc || nestedImg.src)) {
-                                                var nSrc = nestedImg.currentSrc || nestedImg.src;
-                                                window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: nSrc, alt: nestedImg.alt || 'AI Picture' }));
-                                                return;
                                             }
-                                            var nestedCv = el.querySelector && el.querySelector('canvas');
-                                            if (nestedCv) {
-                                                try {
-                                                    var nCvData = nestedCv.toDataURL('image/png');
-                                                    if (nCvData && nCvData.length > 200) {
-                                                        window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: nCvData, alt: 'AI Canvas' }));
+                                            function getCleanUrl(u) {
+                                                if (!u) return null;
+                                                var match = u.match(/url\(['"]?(.*?)['"]?\)/);
+                                                return match ? match[1] : u;
+                                            }
+                                            var elements = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [topEl];
+                                            for (var i = 0; i < elements.length; i++) {
+                                                var el = elements[i];
+                                                if (!el || el.tagName === 'BODY' || el.tagName === 'HTML') break;
+                                                if (el.tagName === 'IMG' && (el.currentSrc || el.src)) {
+                                                    var src = el.currentSrc || el.src;
+                                                    if (src && !src.startsWith('data:image/svg') && src !== 'about:blank') {
+                                                        window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: src, alt: el.alt || 'AI Picture' }));
                                                         return;
                                                     }
-                                                } catch(e) {}
+                                                }
+                                                if (el.tagName === 'CANVAS') {
+                                                    try {
+                                                        var cvData = el.toDataURL('image/png');
+                                                        if (cvData && cvData.length > 200) {
+                                                            window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: cvData, alt: 'AI Canvas' }));
+                                                            return;
+                                                        }
+                                                    } catch(e) {}
+                                                }
+                                                var hasText = (el.innerText || '').trim().length > 0;
+                                                if (!hasText) {
+                                                    var bg = window.getComputedStyle(el).backgroundImage;
+                                                    if (bg && bg !== 'none') {
+                                                        var bgUrl = getCleanUrl(bg);
+                                                        if (bgUrl && (bgUrl.startsWith('http') || bgUrl.startsWith('blob:') || bgUrl.startsWith('data:'))) {
+                                                            window.AndroidDownloadBridge.onImageDetectedAtPoint(JSON.stringify({ url: bgUrl, alt: 'AI Background Image' }));
+                                                            return;
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        }
+                                        } catch(e) {}
                                     })($cssX, $cssY);
                                 """.trimIndent()
                                 webView.evaluateJavascript(js, null)
-                                true
+                                false
                             }
                         }
                     }

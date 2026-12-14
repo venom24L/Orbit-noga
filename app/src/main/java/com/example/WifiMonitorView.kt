@@ -5,7 +5,11 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
@@ -72,18 +76,43 @@ fun WifiMonitorCockpitContent(
     val emeraldGreen = Color(0xFF00E676)
     val alertPink = Color(0xFFFF2A85)
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                networkChangeTrigger++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Register active network callback to auto-detect network changes immediately
     DisposableEffect(context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: android.net.Network, networkCapabilities: NetworkCapabilities) {
-                networkChangeTrigger++
+        val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+                override fun onCapabilitiesChanged(network: android.net.Network, networkCapabilities: NetworkCapabilities) {
+                    networkChangeTrigger++
+                }
+                override fun onAvailable(network: android.net.Network) {
+                    networkChangeTrigger++
+                }
+                override fun onLost(network: android.net.Network) {
+                    networkChangeTrigger++
+                }
             }
-            override fun onAvailable(network: android.net.Network) {
-                networkChangeTrigger++
-            }
-            override fun onLost(network: android.net.Network) {
-                networkChangeTrigger++
+        } else {
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: android.net.Network, networkCapabilities: NetworkCapabilities) {
+                    networkChangeTrigger++
+                }
+                override fun onAvailable(network: android.net.Network) {
+                    networkChangeTrigger++
+                }
+                override fun onLost(network: android.net.Network) {
+                    networkChangeTrigger++
+                }
             }
         }
         try {
@@ -578,7 +607,7 @@ fun WifiMonitorCockpitContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        if (!metrics.hasUsagePermission || currentUsageBytes == null) {
+                        if (currentUsageBytes == null) {
                             Text(
                                 text = "—",
                                 color = inkLight,
@@ -586,7 +615,7 @@ fun WifiMonitorCockpitContent(
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = if (!metrics.hasUsagePermission) "NO ACCESS" else "NO DATA",
+                                text = "NO DATA",
                                 color = inkDim,
                                 fontSize = 7.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -635,33 +664,34 @@ fun WifiMonitorCockpitContent(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    if (metrics.hasUsagePermission) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(emeraldGreen.copy(alpha = 0.15f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                    val syncColor = if (metrics.hasUsagePermission) emeraldGreen else neonCyan
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(syncColor.copy(alpha = 0.15f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(emeraldGreen)
-                                )
-                                Text(
-                                    text = "OS SYNC",
-                                    color = emeraldGreen,
-                                    fontSize = 7.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(syncColor)
+                            )
+                            Text(
+                                text = stringResource(
+                                    id = if (metrics.hasUsagePermission) R.string.wifi_metric_os_sync else R.string.wifi_metric_live_track
+                                ),
+                                color = syncColor,
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1220,28 +1250,34 @@ fun WifiMonitorCockpitContent(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(neonCyan))
                             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                if (metrics.hasUsagePermission) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(emeraldGreen.copy(alpha = 0.2f))
-                                            .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                val podSyncColor = if (metrics.hasUsagePermission) emeraldGreen else neonCyan
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(podSyncColor.copy(alpha = 0.2f))
+                                        .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(3.5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(emeraldGreen)
-                                            )
-                                            Text(stringResource(R.string.wifi_metric_os_sync), color = emeraldGreen, fontSize = 7.sp, fontWeight = FontWeight.ExtraBold)
-                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(podSyncColor)
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (metrics.hasUsagePermission) R.string.wifi_metric_os_sync else R.string.wifi_metric_live_track
+                                            ),
+                                            color = podSyncColor,
+                                            fontSize = 7.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),

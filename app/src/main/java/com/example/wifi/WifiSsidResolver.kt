@@ -1,0 +1,256 @@
+package com.example.wifi
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.example.R
+
+enum class WifiSsidAccessStatus {
+    GRANTED,
+    PERMISSION_DENIED,
+    LOCATION_SERVICES_DISABLED
+}
+
+data class ActiveWifiSnapshot(
+    val isWifiConnected: Boolean,
+    val ssid: String?,
+    val accessStatus: WifiSsidAccessStatus,
+    val wifiCounterBytes: Long?
+)
+
+object WifiSsidResolver {
+
+    /**
+     * Runtime permissions required to reliably read the active Wi-Fi SSID:
+     * - Android 13+ (API 33+): NEARBY_WIFI_DEVICES + ACCESS_FINE_LOCATION
+     *   (AOSP WifiInfo.getSSID() requires fine location even on Android 13+).
+     * - Android 12 and below: ACCESS_FINE_LOCATION
+     */
+    fun requiredRuntimePermissions(): Array<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                Manifest.permission.NEARBY_WIFI_DEVICES,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    fun hasSsidPermission(context: Context): Boolean {
+        val hasFineLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hasNearbyWifi = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.NEARBY_WIFI_DEVICES
+            ) == PackageManager.PERMISSION_GRANTED
+            hasNearbyWifi && hasFineLocation
+        } else {
+            hasFineLocation
+        }
+    }
+
+    fun hasCoarseWithoutFine(context: Context): Boolean {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return hasCoarse && !hasFine
+    }
+
+    fun isLocationServiceEnabled(context: Context): Boolean {
+        return try {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm?.isLocationEnabled == true
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    fun readCurrentWifiCounterBytes(): Long? {
+        return try {
+            val totalRx = TrafficStats.getTotalRxBytes()
+            val totalTx = TrafficStats.getTotalTxBytes()
+            if (totalRx < 0L || totalTx < 0L) {
+                return null
+            }
+            val mobileRx = TrafficStats.getMobileRxBytes()
+            val mobileTx = TrafficStats.getMobileTxBytes()
+            val wifiRx = if (mobileRx >= 0L) (totalRx - mobileRx).coerceAtLeast(0L) else totalRx
+            val wifiTx = if (mobileTx >= 0L) (totalTx - mobileTx).coerceAtLeast(0L) else totalTx
+            wifiRx + wifiTx
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun resolveSnapshot(
+        context: Context,
+        capabilitiesOverride: NetworkCapabilities? = null,
+        checkpointStore: WifiSsidCheckpointStore? = null,
+        knownSsidOverride: String? = null
+    ): ActiveWifiSnapshot {
+        val hasPerm = hasSsidPermission(context)
+        val counter = readCurrentWifiCounterBytes()
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+        val activeNetwork = cm?.activeNetwork
+        val activeNetworkCaps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val activeIsWifi = activeNetworkCaps != null &&
+            activeNetworkCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val activeIsVpnOrNull = activeNetworkCaps == null ||
+            activeNetworkCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+
+        var wifiNetwork: android.net.Network? = if (activeIsWifi) activeNetwork else null
+        var wifiCaps: NetworkCapabilities? = if (activeIsWifi) activeNetworkCaps else null
+
+        if (!activeIsWifi && activeIsVpnOrNull && cm != null) {
+            @Suppress("DEPRECATION")
+            val candidateNetworks = cm.allNetworks
+            var fallbackWifiNet: android.net.Network? = null
+            var fallbackWifiCaps: NetworkCapabilities? = null
+            for (net in candidateNetworks) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        wifiNetwork = net
+                        wifiCaps = caps
+                        break
+                    } else if (fallbackWifiNet == null) {
+                        fallbackWifiNet = net
+                        fallbackWifiCaps = caps
+                    }
+                }
+            }
+            if (wifiNetwork == null && fallbackWifiNet != null) {
+                wifiNetwork = fallbackWifiNet
+                wifiCaps = fallbackWifiCaps
+            }
+        }
+
+        val activeAllowsWifiOverride = activeIsWifi || activeIsVpnOrNull
+        val effectiveCaps = if (capabilitiesOverride != null &&
+            capabilitiesOverride.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            activeAllowsWifiOverride
+        ) {
+            capabilitiesOverride
+        } else {
+            wifiCaps
+        }
+
+        val isWifi = effectiveCaps != null &&
+            effectiveCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+
+        if (!isWifi) {
+            checkpointStore?.clearLastResolvedNetworkSsid()
+            return ActiveWifiSnapshot(
+                isWifiConnected = false,
+                ssid = null,
+                accessStatus = if (hasPerm) WifiSsidAccessStatus.GRANTED else WifiSsidAccessStatus.PERMISSION_DENIED,
+                wifiCounterBytes = counter
+            )
+        }
+
+        if (!hasPerm) {
+            return ActiveWifiSnapshot(
+                isWifiConnected = true,
+                ssid = null,
+                accessStatus = WifiSsidAccessStatus.PERMISSION_DENIED,
+                wifiCounterBytes = counter
+            )
+        }
+
+        val ssidFromCaps = extractSsidFromCapabilities(wifiCaps)
+        val ssidFromOverride = extractSsidFromCapabilities(capabilitiesOverride)
+        val ssidFromWifiManager = extractSsidFromWifiManager(context)
+        val rawResolvedSsid = ssidFromCaps ?: ssidFromOverride ?: ssidFromWifiManager
+
+        val netId = wifiNetwork?.networkHandle?.toString().orEmpty()
+        if (rawResolvedSsid != null && netId.isNotEmpty()) {
+            checkpointStore?.saveLastResolvedNetworkSsid(netId, rawResolvedSsid)
+        }
+
+        val preservedSsid = if (rawResolvedSsid == null) {
+            knownSsidOverride?.takeIf { it.isNotBlank() }
+                ?: checkpointStore?.getResolvedSsidForNetwork(netId)
+                ?: checkpointStore?.readCheckpoint()?.activeSsid?.takeIf {
+                    it.isNotBlank() && it != context.getString(R.string.wifi_connected_generic) && netId.isEmpty()
+                }
+        } else {
+            null
+        }
+
+        val locationEnabled = isLocationServiceEnabled(context)
+        val accessStatus = if (rawResolvedSsid == null && preservedSsid == null && !locationEnabled) {
+            WifiSsidAccessStatus.LOCATION_SERVICES_DISABLED
+        } else {
+            WifiSsidAccessStatus.GRANTED
+        }
+
+        // Preserve the known SSID for this active connection if Android redacts it in background
+        val effectiveSsid = rawResolvedSsid
+            ?: preservedSsid
+            ?: context.getString(R.string.wifi_connected_generic)
+
+        return ActiveWifiSnapshot(
+            isWifiConnected = true,
+            ssid = effectiveSsid,
+            accessStatus = accessStatus,
+            wifiCounterBytes = counter
+        )
+    }
+
+    fun extractSsidFromCapabilities(capabilities: NetworkCapabilities?): String? {
+        if (capabilities == null) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val wifiInfo = capabilities.transportInfo as? WifiInfo
+            val sanitized = sanitizeSsid(wifiInfo?.ssid)
+            if (sanitized != null) return sanitized
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun extractSsidFromWifiManager(context: Context): String? {
+        return try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            val info = wm?.connectionInfo
+            sanitizeSsid(info?.ssid)
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun sanitizeSsid(rawSsid: String?): String? {
+        if (rawSsid.isNullOrBlank()) return null
+        val unquoted = rawSsid.trim().removeSurrounding("\"").trim()
+        if (unquoted.isEmpty()) return null
+        if (unquoted.equals("<unknown ssid>", ignoreCase = true)) return null
+        if (unquoted.equals("0x", ignoreCase = true)) return null
+        return unquoted
+    }
+}

@@ -27,6 +27,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun WifiMonitorSettingsDialog(
@@ -46,7 +49,18 @@ fun WifiMonitorSettingsDialog(
     var isAdaptiveEnabled by remember { mutableStateOf(WifiMonitorPreferences.isAdaptiveRefreshEnabled(context)) }
     var isSpeedUnitBits by remember { mutableStateOf(WifiMonitorPreferences.isSpeedUnitBits(context)) }
     var billingCycleDay by remember { mutableStateOf(WifiMonitorPreferences.getBillingCycleStartDay(context)) }
-    val hasUsagePerm = remember { WifiMonitorManager.hasUsageStatsPermission(context) }
+    var hasUsagePerm by remember { mutableStateOf(WifiMonitorManager.hasUsageStatsPermission(context)) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasUsagePerm = WifiMonitorManager.hasUsageStatsPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var customInputText by remember {
         mutableStateOf(if (currentLimitMb > 0f) currentLimitMb.toInt().toString() else "")

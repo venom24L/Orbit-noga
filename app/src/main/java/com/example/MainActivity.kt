@@ -23,6 +23,8 @@ import com.example.shortcut.ShortcutNotificationPreferences
 import com.example.shortcut.ShortcutNotificationScreen
 import com.example.tutorial.LiveTourGuideOverlay
 import com.example.tutorial.TourStep
+import com.example.wifi.WifiUsageTabScreen
+import com.example.wifi.WifiUsageTrackerService
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private val isOverlayGranted = MutableStateFlow(false)
     private val isUsageGranted = MutableStateFlow(false)
     private val isNotificationGranted = MutableStateFlow(false)
+    private val openWifiTabSignal = MutableStateFlow(0)
 
     // Shared theme state to trigger instant recreate or refresh
     private val activeThemeState = mutableStateOf<NeonTheme?>(null)
@@ -233,6 +236,7 @@ class MainActivity : ComponentActivity() {
                                 isOverlayGrantedFlow = isOverlayGranted,
                                 isUsageGrantedFlow = isUsageGranted,
                                 isNotificationGrantedFlow = isNotificationGranted,
+                                openWifiTabSignalFlow = openWifiTabSignal,
                                 onRequestOverlay = { requestOverlayPermission() },
                                 onRequestUsage = { requestUsageStatsPermission() }
                             )
@@ -246,6 +250,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(WifiUsageTrackerService.EXTRA_OPEN_WIFI_TAB, false)) {
+            openWifiTabSignal.value += 1
+        }
     }
 
     override fun onResume() {
@@ -264,6 +271,9 @@ class MainActivity : ComponentActivity() {
                 startService(intent)
             }
         }
+
+        // Ensure dedicated per-SSID Wi-Fi foreground tracker runs if enabled
+        WifiUsageTrackerService.syncServiceState(this)
 
         // Notify shortcut screens that the app resumed in case actions were triggered in notification shade
         com.example.shortcut.ShortcutNotificationPreferences.shortcutsUpdateEvent.tryEmit("ALL")
@@ -336,11 +346,13 @@ fun MainScreen(
     isOverlayGrantedFlow: MutableStateFlow<Boolean>,
     isUsageGrantedFlow: MutableStateFlow<Boolean>,
     isNotificationGrantedFlow: MutableStateFlow<Boolean>,
+    openWifiTabSignalFlow: MutableStateFlow<Int> = MutableStateFlow(0),
     onRequestOverlay: () -> Unit,
     onRequestUsage: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(MainTab.ORBIT) }
+    val openWifiTabSignal by openWifiTabSignalFlow.collectAsState()
 
     val accentColor = activeTheme.getColor()
 
@@ -381,6 +393,7 @@ fun MainScreen(
         mutableStateOf(activity?.intent?.getBooleanExtra(ShortcutNotificationManager.EXTRA_OPEN_SHORTCUT_CONFIG, false) == true)
     }
     LaunchedEffect(Unit) {
+        val openWifiTab = activity?.intent?.getBooleanExtra(WifiUsageTrackerService.EXTRA_OPEN_WIFI_TAB, false) == true
         val appNotFoundPkg = activity?.intent?.getStringExtra(ShortcutNotificationManager.EXTRA_SHORTCUT_APP_NOT_FOUND)
         if (!appNotFoundPkg.isNullOrBlank()) {
             Toast.makeText(context, context.getString(R.string.app_unavailable_toast), Toast.LENGTH_LONG).show()
@@ -388,6 +401,13 @@ fun MainScreen(
             openShortcutDirectly = true
         } else if (openShortcutDirectly) {
             selectedTab = MainTab.STUDIO
+        } else if (openWifiTab) {
+            selectedTab = MainTab.WIFI
+        }
+    }
+    LaunchedEffect(openWifiTabSignal) {
+        if (openWifiTabSignal > 0) {
+            selectedTab = MainTab.WIFI
         }
     }
 
@@ -454,7 +474,8 @@ fun MainScreen(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (isSelected) signalOrange.copy(alpha = 0.18f) else Color.Transparent)
                                 .clickable { selectedTab = tab }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                                .testTag("main_tab_${tab.name.lowercase()}"),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
@@ -471,9 +492,11 @@ fun MainScreen(
                                 Text(
                                     text = stringResource(id = tab.titleResId),
                                     color = if (isSelected) signalOrange else inkDim,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
+                                    letterSpacing = 0.4.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -512,6 +535,10 @@ fun MainScreen(
                             }
                         }
                     }
+                )
+                MainTab.WIFI -> WifiUsageTabScreen(
+                    context = context,
+                    accentColor = accentColor
                 )
                 MainTab.STUDIO -> StudioTabContent(
                     context = context,
@@ -578,6 +605,7 @@ fun MainScreen(
 
 enum class MainTab(val titleResId: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     ORBIT(R.string.tab_orbit, Icons.Default.Public),
+    WIFI(R.string.tab_wifi, Icons.Default.Wifi),
     STUDIO(R.string.tab_studio, Icons.Default.Palette),
     TOOLS(R.string.tab_tools, Icons.Default.Code),
     SETTINGS(R.string.tab_setup, Icons.Default.Settings)

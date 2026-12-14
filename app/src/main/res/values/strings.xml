@@ -599,4 +599,41 @@
     <string name="shortcut_locked_badge">LOCKED</string>
     <string name="shortcut_locked_desc">Locked • Can only be unlocked from inside Orbit</string>
     <string name="shortcut_locked_must_unlock">Shortcut is locked. Tap the lock icon to unlock first.</string>
+
+    <!-- Dedicated Wi-Fi Usage Section & Per-SSID Tracker -->
+    <string name="tab_wifi">WI-FI</string>
+    <string name="wifi_section_eyebrow">WI-FI TELEMETRY · TODAY</string>
+    <string name="wifi_section_title">Wi-Fi Usage</string>
+    <string name="wifi_tracker_active_badge">TRACKING</string>
+    <string name="wifi_tracker_paused_badge">PAUSED</string>
+    <string name="wifi_tracker_channel_name">Wi-Fi SSID Usage Tracker</string>
+    <string name="wifi_tracker_channel_desc">Keeps per-network daily Wi-Fi usage tracking active in the background.</string>
+    <string name="wifi_tracker_notif_title">Orbit Wi-Fi Tracker</string>
+    <string name="wifi_tracker_notif_connected">Tracking Wi-Fi usage on %1$s</string>
+    <string name="wifi_tracker_notif_idle">Monitoring Wi-Fi connections</string>
+    <string name="wifi_tracker_notif_permission_needed">Permission needed to read Wi-Fi SSID</string>
+    <string name="wifi_ssid_perm_title">Wi-Fi Network Permission Required</string>
+    <string name="wifi_ssid_perm_desc_api33">Allow Nearby Wi-Fi Devices and Location permissions so Android can share the connected Wi-Fi network name (SSID) and attribute today\'s data usage per network.</string>
+    <string name="wifi_ssid_perm_desc_legacy">Allow Fine Location permission so Android can reveal the active Wi-Fi network name (SSID) and attribute today\'s data usage per network.</string>
+    <string name="wifi_location_off_title">Turn On Location Services</string>
+    <string name="wifi_location_off_desc">Android hides the current Wi-Fi network name (SSID) when system Location is turned off. Enable Location to track usage per Wi-Fi name.</string>
+    <string name="wifi_grant_ssid_permission">Grant Permission</string>
+    <string name="wifi_open_app_settings">Open App Settings</string>
+    <string name="wifi_open_location_settings">Open Location Settings</string>
+    <string name="wifi_ssid_section_title">Today\'s Wi-Fi Networks</string>
+    <string name="wifi_ssid_section_subtitle">Local midnight to now (%1$s) · Sorted by usage</string>
+    <string name="wifi_ssid_refresh_cd">Refresh Wi-Fi usage</string>
+    <string name="wifi_ssid_empty_title">No Wi-Fi Usage Recorded Today</string>
+    <string name="wifi_ssid_empty_desc">Connect to a Wi-Fi network to start tracking today\'s usage per SSID.</string>
+    <string name="wifi_ssid_active_badge">ACTIVE</string>
+    <string name="wifi_ssid_total_today_label">Total Today (Wi-Fi)</string>
+    <string name="wifi_ssid_total_networks_fmt">%1$d network(s) tracked today</string>
+    <string name="wifi_bg_tracker_title">Background Wi-Fi Tracker Service</string>
+    <string name="wifi_bg_tracker_desc">Keeps a lightweight foreground service running to sample Wi-Fi traffic every 60s and on SSID switches even when Orbit is closed.</string>
+    <string name="wifi_metric_live_track">LIVE</string>
+    <string name="wifi_ssid_perm_desc_precise">Only Approximate Location is granted. Enable Precise Location in App Settings so Android can expose the Wi-Fi network name (SSID).</string>
+    <string name="wifi_ssid_empty_perm_title">SSID Permission Needed</string>
+    <string name="wifi_ssid_empty_perm_desc">Grant Wi-Fi and Precise Location permissions above to record usage per Wi-Fi network name.</string>
+    <string name="wifi_earlier_today_title">Earlier Today (Before Tracking)</string>
+    <string name="wifi_earlier_today_desc">00:00 · Used before SSID tracking started</string>
 </resources>

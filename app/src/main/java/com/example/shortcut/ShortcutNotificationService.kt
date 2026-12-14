@@ -44,7 +44,7 @@ class ShortcutNotificationService : Service() {
         val primaryNotification = ShortcutNotificationManager.buildNotification(this, primaryShortcut)
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     primaryShortcut.notificationId,
                     primaryNotification,
