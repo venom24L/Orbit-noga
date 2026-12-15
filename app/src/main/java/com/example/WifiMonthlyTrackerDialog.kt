@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wifi
@@ -62,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,7 +84,9 @@ import com.example.ui.theme.OrbitTheme
 import com.example.ui.theme.rtlSafeLetterSpacing
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WifiMonthlyTrackerDialog(
     context: Context,
@@ -456,302 +462,513 @@ fun WifiMonthlyTrackerDialog(
                     }
                 } else if (summary != null) {
                     val s = summary!!
-
-                    // 1. Overview Metric Pods (Total, Daily Average, Peak Day)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Card(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, telemetryCyan.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
-                            colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
-                            shape = RoundedCornerShape(OrbitRadii.control)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = stringResource(id = R.string.wifi_month_total_label),
-                                    color = inkDim,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = s.totalFormatted,
-                                    color = telemetryCyan,
-                                    style = OrbitNumericStyles.metricReadout.copy(
-                                        fontSize = 14.sp,
-                                        textDirection = TextDirection.Ltr
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "↓ ${s.rxFormatted} • ↑ ${s.txFormatted}",
-                                    color = inkDim,
-                                    style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, telemetryBlue.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
-                            colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
-                            shape = RoundedCornerShape(OrbitRadii.control)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = stringResource(id = R.string.wifi_month_avg_label),
-                                    color = inkDim,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = s.dailyAverageFormatted,
-                                    color = telemetryBlue,
-                                    style = OrbitNumericStyles.metricReadout.copy(
-                                        fontSize = 14.sp,
-                                        textDirection = TextDirection.Ltr
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(id = R.string.monthly_daily_average),
-                                    color = inkDim,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, statusSuccess.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
-                            colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
-                            shape = RoundedCornerShape(OrbitRadii.control)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = stringResource(id = R.string.wifi_month_peak_label),
-                                    color = inkDim,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = s.peakDay?.totalFormatted ?: "0 B",
-                                    color = statusSuccess,
-                                    style = OrbitNumericStyles.metricReadout.copy(
-                                        fontSize = 14.sp,
-                                        textDirection = TextDirection.Ltr
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = s.peakDay?.dateLabel ?: "—",
-                                    color = inkDim,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (!s.hasUsagePermission) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, statusSuccess.copy(alpha = 0.4f), RoundedCornerShape(OrbitRadii.control)),
-                            colors = CardDefaults.cardColors(
-                                containerColor = statusSuccess.copy(alpha = if (ext.isDark) 0.12f else 0.08f)
-                                    .compositeOver(ext.card)
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            shape = RoundedCornerShape(OrbitRadii.control)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = null,
-                                        tint = statusSuccess,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.monthly_permission_hint),
-                                        color = inkLight,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = {
-                                        try {
-                                            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                                                data = Uri.parse("package:${context.packageName}")
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (_: Throwable) {
-                                            try {
-                                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                                            } catch (_: Throwable) {}
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = statusSuccess,
-                                        contentColor = if (ext.isDark) Color(0xFF04140B) else Color.White
-                                    ),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(id = R.string.wifi_grant_permission),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-
-                    // 2. Visual Daily Bar Chart / Activity Strip
-                    val maxBytesInMonth = s.days.maxOfOrNull { it.totalBytes }?.coerceAtLeast(1024L * 1024L) ?: (1024L * 1024L)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium)),
-                        colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
-                        shape = RoundedCornerShape(OrbitRadii.cardMedium)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.monthly_chart_title),
-                                    color = inkLight,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                                Text(
-                                    text = "${s.days.size} d",
-                                    color = inkDim,
-                                    style = OrbitNumericStyles.metricCompact
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            val chartScrollState = rememberScrollState()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(74.dp)
-                                    .horizontalScroll(chartScrollState),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                s.days.forEachIndexed { index, day ->
-                                    val barRatio = (day.totalBytes.toFloat() / maxBytesInMonth.toFloat()).coerceIn(0.05f, 1f)
-                                    val barHeight = (barRatio * 46f).dp
-                                    val isSelected = selectedDayIndex == index
-                                    val barColor = when {
-                                        day.isToday -> telemetryCyan
-                                        day.isExceededLimit -> statusDanger
-                                        day.totalBytes > 0 -> telemetryBlue
-                                        else -> ext.borderSubtle
-                                    }
-
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .width(20.dp)
-                                            .clickable {
-                                                selectedDayIndex = if (isSelected) null else index
-                                                coroutineScope.launch {
-                                                    val reverseIndex = s.days.size - 1 - index
-                                                    listState.animateScrollToItem(reverseIndex.coerceAtLeast(0))
-                                                }
-                                            }
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(if (isSelected) 11.dp else 8.dp)
-                                                .height(barHeight)
-                                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                                .background(if (isSelected) telemetryCyan else barColor)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "${day.dayOfMonth}",
-                                            color = if (day.isToday || isSelected) telemetryCyan else inkDim,
-                                            style = OrbitNumericStyles.metricCompact,
-                                            fontSize = 9.sp,
-                                            fontWeight = if (day.isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // 3. Everyday Usage Log
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.monthly_days_title),
-                            color = inkLight,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
                     val reversedDays = remember(s.days) { s.days.reversed() }
+                    val maxBytesInMonth = s.days.maxOfOrNull { it.totalBytes }?.coerceAtLeast(1024L * 1024L) ?: (1024L * 1024L)
+                    val daysStartIndex = if (!s.hasUsagePermission) 5 else 4
+                    var showAllMonthNetworks by remember(selectedYear, selectedMonth, selectedNetworkTab) { mutableStateOf(false) }
 
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // 1. Overview Metric Pods (Total, Daily Average, Peak Day)
+                        item(key = "overview_pods") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, telemetryCyan.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
+                                    colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                                    shape = RoundedCornerShape(OrbitRadii.control)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = stringResource(id = R.string.wifi_month_total_label),
+                                            color = inkDim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = s.totalFormatted,
+                                            color = telemetryCyan,
+                                            style = OrbitNumericStyles.metricReadout.copy(
+                                                fontSize = 14.sp,
+                                                textDirection = TextDirection.Ltr
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "↓ ${s.rxFormatted} • ↑ ${s.txFormatted}",
+                                            color = inkDim,
+                                            style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, telemetryBlue.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
+                                    colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                                    shape = RoundedCornerShape(OrbitRadii.control)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = stringResource(id = R.string.wifi_month_avg_label),
+                                            color = inkDim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = s.dailyAverageFormatted,
+                                            color = telemetryBlue,
+                                            style = OrbitNumericStyles.metricReadout.copy(
+                                                fontSize = 14.sp,
+                                                textDirection = TextDirection.Ltr
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(id = R.string.monthly_daily_average),
+                                            color = inkDim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, statusSuccess.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.control)),
+                                    colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                                    shape = RoundedCornerShape(OrbitRadii.control)
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = stringResource(id = R.string.wifi_month_peak_label),
+                                            color = inkDim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = s.peakDay?.totalFormatted ?: "0 B",
+                                            color = statusSuccess,
+                                            style = OrbitNumericStyles.metricReadout.copy(
+                                                fontSize = 14.sp,
+                                                textDirection = TextDirection.Ltr
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = s.peakDay?.dateLabel ?: "—",
+                                            color = inkDim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!s.hasUsagePermission) {
+                            item(key = "permission_hint") {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, statusSuccess.copy(alpha = 0.4f), RoundedCornerShape(OrbitRadii.control)),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = statusSuccess.copy(alpha = if (ext.isDark) 0.12f else 0.08f)
+                                            .compositeOver(ext.card)
+                                    ),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    shape = RoundedCornerShape(OrbitRadii.control)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Sync,
+                                                contentDescription = null,
+                                                tint = statusSuccess,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(id = R.string.monthly_permission_hint),
+                                                color = inkLight,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Button(
+                                            onClick = {
+                                                try {
+                                                    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                                                        data = Uri.parse("package:${context.packageName}")
+                                                    }
+                                                    context.startActivity(intent)
+                                                } catch (_: Throwable) {
+                                                    try {
+                                                        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                                    } catch (_: Throwable) {}
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = statusSuccess,
+                                                contentColor = if (ext.isDark) Color(0xFF04140B) else Color.White
+                                            ),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(id = R.string.wifi_grant_permission),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Networks Used This Month Card
+                        item(key = "networks_used") {
+                            val activeAccent = if (selectedNetworkTab == NetworkMonitorTab.MOBILE) telemetryBlue else telemetryCyan
+                            val visibleNetworks = if (showAllMonthNetworks || s.monthNetworks.size <= 5) {
+                                s.monthNetworks
+                            } else {
+                                s.monthNetworks.take(5)
+                            }
+                            val namedCount = s.monthNetworks.count { !it.isResidual && !it.isUnassigned }
+
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, activeAccent.copy(alpha = 0.25f), RoundedCornerShape(OrbitRadii.cardMedium))
+                                    .testTag("monthly_networks_card"),
+                                colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                                shape = RoundedCornerShape(OrbitRadii.cardMedium)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selectedNetworkTab == NetworkMonitorTab.MOBILE) Icons.Default.SignalCellularAlt else Icons.Default.Router,
+                                                contentDescription = null,
+                                                tint = activeAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(id = R.string.monthly_networks_title),
+                                                color = inkLight,
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
+                                        }
+                                        if (namedCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(activeAccent.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (namedCount == 1) {
+                                                        stringResource(id = R.string.monthly_networks_single_fmt)
+                                                    } else {
+                                                        stringResource(id = R.string.monthly_networks_count_fmt, namedCount)
+                                                    },
+                                                    color = activeAccent,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (s.monthNetworks.isEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(OrbitRadii.control))
+                                                .background(ext.overlayCard)
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selectedNetworkTab == NetworkMonitorTab.MOBILE) Icons.Default.SignalCellularAlt else Icons.Default.Wifi,
+                                                contentDescription = null,
+                                                tint = inkDim,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = when {
+                                                    selectedNetworkTab == NetworkMonitorTab.MOBILE ->
+                                                        stringResource(id = R.string.monthly_networks_empty_mobile)
+                                                    s.totalBytes > 0L ->
+                                                        stringResource(id = R.string.monthly_networks_empty_wifi_with_os, s.totalFormatted)
+                                                    else ->
+                                                        stringResource(id = R.string.monthly_networks_empty_wifi)
+                                                },
+                                                color = inkDim,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            visibleNetworks.forEachIndexed { idx, net ->
+                                                val sliceColor = when {
+                                                    net.isResidual || net.isUnassigned -> inkDim
+                                                    net.isMobileCarrier -> telemetryBlue
+                                                    idx == 0 -> telemetryCyan
+                                                    idx == 1 -> telemetryBlue
+                                                    idx == 2 -> statusSuccess
+                                                    else -> cs.secondary
+                                                }
+                                                val pct = (net.sharePercent * 100f).roundToInt().coerceIn(0, 100)
+
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("monthly_network_row_$idx"),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(8.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(sliceColor)
+                                                            )
+                                                            Text(
+                                                                text = net.name,
+                                                                color = if (net.isResidual) inkDim else inkLight,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = if (net.isResidual || net.isUnassigned) FontWeight.Normal else FontWeight.SemiBold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "$pct%",
+                                                                color = inkDim,
+                                                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                                                fontSize = 10.sp
+                                                            )
+                                                            Text(
+                                                                text = net.formattedUsage,
+                                                                color = if (net.isResidual) inkDim else sliceColor,
+                                                                style = OrbitNumericStyles.metricReadout.copy(
+                                                                    fontSize = 12.5.sp,
+                                                                    textDirection = TextDirection.Ltr
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(4.dp)
+                                                            .clip(RoundedCornerShape(2.dp))
+                                                            .background(ext.borderSubtle.copy(alpha = 0.55f))
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(net.sharePercent.coerceIn(0.02f, 1f))
+                                                                .fillMaxHeight()
+                                                                .clip(RoundedCornerShape(2.dp))
+                                                                .background(sliceColor)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (s.monthNetworks.size > 5) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { showAllMonthNetworks = !showAllMonthNetworks }
+                                                        .padding(vertical = 4.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = if (showAllMonthNetworks) {
+                                                            stringResource(id = R.string.monthly_networks_show_less)
+                                                        } else {
+                                                            "+${s.monthNetworks.size - 5}"
+                                                        },
+                                                        color = activeAccent,
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Visual Daily Bar Chart / Activity Strip
+                        item(key = "activity_timeline") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium)),
+                                colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                                shape = RoundedCornerShape(OrbitRadii.cardMedium)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(id = R.string.monthly_chart_title),
+                                            color = inkLight,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                        Text(
+                                            text = "${s.days.size} d",
+                                            color = inkDim,
+                                            style = OrbitNumericStyles.metricCompact
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    val chartScrollState = rememberScrollState()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(74.dp)
+                                            .horizontalScroll(chartScrollState),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        s.days.forEachIndexed { index, day ->
+                                            val barRatio = (day.totalBytes.toFloat() / maxBytesInMonth.toFloat()).coerceIn(0.05f, 1f)
+                                            val barHeight = (barRatio * 46f).dp
+                                            val isSelected = selectedDayIndex == index
+                                            val barColor = when {
+                                                day.isToday -> telemetryCyan
+                                                day.isExceededLimit -> statusDanger
+                                                day.totalBytes > 0 -> telemetryBlue
+                                                else -> ext.borderSubtle
+                                            }
+
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .width(20.dp)
+                                                    .clickable {
+                                                        selectedDayIndex = if (isSelected) null else index
+                                                        coroutineScope.launch {
+                                                            val reverseIndex = s.days.size - 1 - index
+                                                            listState.animateScrollToItem((daysStartIndex + reverseIndex).coerceAtLeast(0))
+                                                        }
+                                                    }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(if (isSelected) 11.dp else 8.dp)
+                                                        .height(barHeight)
+                                                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                                                        .background(if (isSelected) telemetryCyan else barColor)
+                                                )
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = "${day.dayOfMonth}",
+                                                    color = if (day.isToday || isSelected) telemetryCyan else inkDim,
+                                                    style = OrbitNumericStyles.metricCompact,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = if (day.isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4. Everyday Usage Log Header
+                        item(key = "days_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.monthly_days_title),
+                                    color = inkLight,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
                         items(reversedDays, key = { it.dayOfMonth }) { day ->
                             val isFocused = selectedDayIndex != null && s.days.getOrNull(selectedDayIndex!!)?.dayOfMonth == day.dayOfMonth
 
@@ -779,129 +996,180 @@ fun WifiMonthlyTrackerDialog(
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 shape = RoundedCornerShape(OrbitRadii.control)
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(
-                                                    if (day.isToday) telemetryCyan.copy(alpha = 0.18f) else ext.overlayCard
-                                                ),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(
+                                                        if (day.isToday) telemetryCyan.copy(alpha = 0.18f) else ext.overlayCard
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(
+                                                        text = "${day.dayOfMonth}",
+                                                        color = if (day.isToday) telemetryCyan else inkLight,
+                                                        style = OrbitNumericStyles.metricCompact,
+                                                        fontSize = 12.sp
+                                                    )
+                                                    Text(
+                                                        text = day.dayOfWeek.take(3),
+                                                        color = if (day.isToday) telemetryCyan else inkDim,
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+
+                                            Column {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Text(
+                                                        text = day.dateLabel,
+                                                        color = inkLight,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    if (day.isToday) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(telemetryCyan.copy(alpha = 0.18f))
+                                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(id = R.string.monthly_day_today),
+                                                                color = telemetryCyan,
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    } else if (day.isExceededLimit) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(statusDanger.copy(alpha = 0.18f))
+                                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(id = R.string.monthly_day_exceeded),
+                                                                color = statusDanger,
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    } else if (day.isFuture) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(ext.overlayCard)
+                                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(id = R.string.monthly_day_upcoming),
+                                                                color = inkDim,
+                                                                fontSize = 8.5.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
-                                                    text = "${day.dayOfMonth}",
-                                                    color = if (day.isToday) telemetryCyan else inkLight,
-                                                    style = OrbitNumericStyles.metricCompact,
-                                                    fontSize = 12.sp
-                                                )
-                                                Text(
-                                                    text = day.dayOfWeek.take(3),
-                                                    color = if (day.isToday) telemetryCyan else inkDim,
-                                                    fontSize = 8.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    text = if (day.isFuture) "—" else "↓ ${day.rxFormatted}  •  ↑ ${day.txFormatted}",
+                                                    color = inkDim,
+                                                    style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                                    fontSize = 10.sp
                                                 )
                                             }
                                         }
 
-                                        Column {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Text(
-                                                    text = day.dateLabel,
-                                                    color = inkLight,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                if (day.isToday) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(4.dp))
-                                                            .background(telemetryCyan.copy(alpha = 0.18f))
-                                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(id = R.string.monthly_day_today),
-                                                            color = telemetryCyan,
-                                                            fontSize = 8.5.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                } else if (day.isExceededLimit) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(4.dp))
-                                                            .background(statusDanger.copy(alpha = 0.18f))
-                                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(id = R.string.monthly_day_exceeded),
-                                                            color = statusDanger,
-                                                            fontSize = 8.5.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                } else if (day.isFuture) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(4.dp))
-                                                            .background(ext.overlayCard)
-                                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(id = R.string.monthly_day_upcoming),
-                                                            color = inkDim,
-                                                            fontSize = 8.5.sp
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.height(2.dp))
+                                        Column(horizontalAlignment = Alignment.End) {
                                             Text(
-                                                text = if (day.isFuture) "—" else "↓ ${day.rxFormatted}  •  ↑ ${day.txFormatted}",
-                                                color = inkDim,
-                                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
-                                                fontSize = 10.sp
+                                                text = if (day.isFuture) "0 B" else day.totalFormatted,
+                                                color = when {
+                                                    day.isExceededLimit -> statusDanger
+                                                    day.isToday -> telemetryCyan
+                                                    day.totalBytes > 0 -> inkLight
+                                                    else -> inkDim
+                                                },
+                                                style = OrbitNumericStyles.metricReadout.copy(
+                                                    fontSize = 13.sp,
+                                                    textDirection = TextDirection.Ltr
+                                                )
                                             )
+                                            if (s.dailyLimitMb > 0f && !day.isFuture && day.totalBytes > 0) {
+                                                val pct = (day.limitPercent * 100).toInt()
+                                                Text(
+                                                    text = "$pct%",
+                                                    color = if (day.isExceededLimit) statusDanger else inkDim,
+                                                    style = OrbitNumericStyles.metricCompact,
+                                                    fontSize = 9.5.sp
+                                                )
+                                            }
                                         }
                                     }
 
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = if (day.isFuture) "0 B" else day.totalFormatted,
-                                            color = when {
-                                                day.isExceededLimit -> statusDanger
-                                                day.isToday -> telemetryCyan
-                                                day.totalBytes > 0 -> inkLight
-                                                else -> inkDim
-                                            },
-                                            style = OrbitNumericStyles.metricReadout.copy(
-                                                fontSize = 13.sp,
-                                                textDirection = TextDirection.Ltr
-                                            )
-                                        )
-                                        if (s.dailyLimitMb > 0f && !day.isFuture && day.totalBytes > 0) {
-                                            val pct = (day.limitPercent * 100).toInt()
-                                            Text(
-                                                text = "$pct%",
-                                                color = if (day.isExceededLimit) statusDanger else inkDim,
-                                                style = OrbitNumericStyles.metricCompact,
-                                                fontSize = 9.5.sp
-                                            )
+                                    if (day.networks.isNotEmpty()) {
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            day.networks.forEach { net ->
+                                                val chipTint = if (net.isUnassigned) inkDim else telemetryCyan
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(chipTint.copy(alpha = if (ext.isDark) 0.12f else 0.08f))
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = chipTint.copy(alpha = 0.28f),
+                                                            shape = RoundedCornerShape(6.dp)
+                                                        )
+                                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Wifi,
+                                                        contentDescription = null,
+                                                        tint = chipTint,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Text(
+                                                        text = net.name,
+                                                        color = if (net.isUnassigned) inkDim else inkLight,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontSize = 10.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "· ${net.formattedUsage}",
+                                                        color = chipTint,
+                                                        style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

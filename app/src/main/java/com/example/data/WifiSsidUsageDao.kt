@@ -16,6 +16,9 @@ interface WifiSsidUsageDao {
     @Query("SELECT * FROM wifi_ssid_daily_usage WHERE date = :date ORDER BY bytesUsed DESC, lastActiveTimeMs DESC")
     suspend fun getUsageForDate(date: String): List<WifiSsidDailyUsage>
 
+    @Query("SELECT * FROM wifi_ssid_daily_usage WHERE date >= :startDate AND date <= :endDate ORDER BY date ASC, bytesUsed DESC")
+    suspend fun getUsageForDateRange(startDate: String, endDate: String): List<WifiSsidDailyUsage>
+
     @Query("SELECT * FROM wifi_ssid_daily_usage WHERE date = :date AND ssid = :ssid LIMIT 1")
     suspend fun getRow(date: String, ssid: String): WifiSsidDailyUsage?
 
@@ -59,6 +62,34 @@ interface WifiSsidUsageDao {
 
     @Query("DELETE FROM wifi_ssid_daily_usage WHERE date = :date AND ssid = :ssid")
     suspend fun deleteRow(date: String, ssid: String)
+
+    @Query("SELECT DISTINCT date FROM wifi_ssid_daily_usage")
+    suspend fun getAllTrackedDates(): List<String>
+
+    @Transaction
+    suspend fun clampDateUsageToOsTotal(date: String, osTotalBytes: Long) {
+        val rows = getUsageForDate(date)
+        if (rows.isEmpty()) return
+        val safeOsTotal = osTotalBytes.coerceAtLeast(0L)
+        val currentSum = rows.sumOf { it.bytesUsed }
+        if (currentSum <= safeOsTotal) return
+        if (safeOsTotal == 0L) {
+            for (row in rows) {
+                insertOrReplace(row.copy(bytesUsed = 0L))
+            }
+            return
+        }
+        val ratio = safeOsTotal.toDouble() / currentSum.toDouble()
+        var assigned = 0L
+        rows.forEachIndexed { index, row ->
+            val scaled = if (index == rows.lastIndex) {
+                (safeOsTotal - assigned).coerceAtLeast(0L)
+            } else {
+                (row.bytesUsed * ratio).toLong().coerceAtLeast(0L).also { assigned += it }
+            }
+            insertOrReplace(row.copy(bytesUsed = scaled))
+        }
+    }
 
     @Transaction
     suspend fun moveBytes(

@@ -197,7 +197,7 @@
     <!-- Additional UI strings -->
     <string name="stats">الإحصائيات</string>
     <string name="crop_floating_bubble">قص الفقاعة العائمة</string>
-    <string name="crop_guide_hint">قرّب للتكبير • اسحب للضبط داخل دائرة النيون</string>
+    <string name="crop_guide_hint">اسحب الدائرة لأي جزء • قرّب لتكبير الصورة</string>
     <string name="editing_saved_note">جاري تعديل الملاحظة المحفوظة...</string>
     <string name="cancel_edit">إلغاء التعديل</string>
     <string name="screen_optics">بصريات الشاشة</string>
@@ -755,7 +755,20 @@
     <string name="orbit_header_picture_removed">تمت إزالة صورة الترحيب</string>
     <string name="orbit_header_picture_failed">تعذر حفظ الصورة</string>
     <string name="crop_orbit_picture">قص صورة أوربت</string>
-    <string name="crop_guide_hint_square">اسحب وقرّب لملاءمة الصورة داخل الإطار</string>
+    <string name="crop_guide_hint_square">اسحب الإطار لأي جزء • قرّب لتكبير الصورة</string>
+    <string name="crop_circle_size_label">حجم القص</string>
+    <string name="orbit_header_picture_size_title">حجم الصورة</string>
+    <string name="orbit_header_picture_size_value_fmt">%1$d dp</string>
+
+    <string name="monthly_networks_title">الشبكات المستخدمة</string>
+    <string name="monthly_networks_count_fmt">%1$d شبكات</string>
+    <string name="monthly_networks_single_fmt">شبكة واحدة</string>
+    <string name="monthly_network_unassigned">واي فاي غير مخصص</string>
+    <string name="monthly_network_other_earlier">استخدام سابق / غير مصنف</string>
+    <string name="monthly_networks_empty_wifi">لا توجد شبكات واي فاي مسجلة هذا الشهر</string>
+    <string name="monthly_networks_empty_wifi_with_os">إجمالي استهلاك النظام %1$s. يتم تسجيل أسماء الشبكات تلقائياً أثناء تشغيل أوربت.</string>
+    <string name="monthly_networks_empty_mobile">لا يوجد استهلاك لبيانات الجوال هذا الشهر</string>
+    <string name="monthly_networks_show_less">عرض أقل</string>
 
     <string name="color_set_tab_solids">الألوان</string>
     <string name="color_set_tab_mixes">المزيج</string>

@@ -29,6 +29,14 @@ object WifiMonitorPreferences {
     private const val KEY_LAST_WIFI_BOOT_BYTES = "key_last_wifi_boot_bytes"
     private const val KEY_LAST_WIFI_ELAPSED_MS = "key_last_wifi_elapsed_ms"
 
+    private const val KEY_LAST_RAW_TOTAL_RX = "key_last_raw_total_rx"
+    private const val KEY_LAST_RAW_TOTAL_TX = "key_last_raw_total_tx"
+    private const val KEY_LAST_RAW_MOBILE_RX = "key_last_raw_mobile_rx"
+    private const val KEY_LAST_RAW_MOBILE_TX = "key_last_raw_mobile_tx"
+    private const val KEY_COUNTER_FIX_VERSION = "key_counter_fix_version"
+    private const val KEY_OS_HISTORY_RECONCILED_V2 = "key_os_history_reconciled_v2"
+    private const val CURRENT_COUNTER_FIX_VERSION = 2
+
     private const val KEY_MOBILE_TRACK_DATE = "key_mobile_track_date"
     private const val KEY_ACCUMULATED_MOBILE_TODAY_BYTES = "key_accumulated_mobile_today_bytes"
     private const val KEY_LAST_MOBILE_BOOT_BYTES = "key_last_mobile_boot_bytes"
@@ -36,6 +44,47 @@ object WifiMonitorPreferences {
 
     private fun getTodayDateString(): String {
         return LocalDate.now().toString()
+    }
+
+    private fun ensureCounterFixMigration(prefs: android.content.SharedPreferences) {
+        val currentVersion = prefs.getInt(KEY_COUNTER_FIX_VERSION, 0)
+        if (currentVersion < CURRENT_COUNTER_FIX_VERSION) {
+            prefs.edit()
+                .remove(KEY_LAST_WIFI_BOOT_BYTES)
+                .remove(KEY_LAST_MOBILE_BOOT_BYTES)
+                .remove(KEY_LAST_WIFI_ELAPSED_MS)
+                .remove(KEY_LAST_MOBILE_ELAPSED_MS)
+                .remove(KEY_LAST_RAW_TOTAL_RX)
+                .remove(KEY_LAST_RAW_TOTAL_TX)
+                .remove(KEY_LAST_RAW_MOBILE_RX)
+                .remove(KEY_LAST_RAW_MOBILE_TX)
+                .putInt(KEY_COUNTER_FIX_VERSION, CURRENT_COUNTER_FIX_VERSION)
+                .putBoolean(KEY_OS_HISTORY_RECONCILED_V2, false)
+                .commit()
+        }
+    }
+
+    private fun isWifiTransportConnected(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return true
+            val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+            if (activeCaps != null && activeCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                return true
+            }
+            @Suppress("DEPRECATION")
+            for (net in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    return true
+                }
+            }
+            false
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     fun getSelectedMode(context: Context): String {
@@ -146,12 +195,14 @@ object WifiMonitorPreferences {
 
     /**
      * Updates cumulative Wi-Fi traffic delta using system kernel counters.
-     * Accurately tracks downloads across all apps (Google Play, browser, games)
-     * even when Orbit is in background or device reboots.
+     * Tracks raw total and mobile counters independently so cellular/airplane-mode
+     * resets never cause (total - mobile) subtraction spikes.
      */
     @Synchronized
     fun updateTrafficDelta(context: Context): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureCounterFixMigration(prefs)
+
         val todayStr = getTodayDateString()
         val savedDate = prefs.getString(KEY_USAGE_TRACK_DATE, "")
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -161,56 +212,84 @@ object WifiMonitorPreferences {
         val mobileRx = TrafficStats.getMobileRxBytes()
         val mobileTx = TrafficStats.getMobileTxBytes()
 
-        if (totalRx < 0 || totalTx < 0) {
+        if (totalRx < 0L || totalTx < 0L) {
             return getAccumulatedTodayBytes(context)
         }
 
-        // Isolate Wi-Fi traffic from mobile cellular
-        val wifiRx = if (mobileRx >= 0) (totalRx - mobileRx).coerceAtLeast(0L) else totalRx
-        val wifiTx = if (mobileTx >= 0) (totalTx - mobileTx).coerceAtLeast(0L) else totalTx
-        val currentWifiBoot = wifiRx + wifiTx
-
-        val lastBootBytes = prefs.getLong(KEY_LAST_WIFI_BOOT_BYTES, -1L)
         val lastElapsed = prefs.getLong(KEY_LAST_WIFI_ELAPSED_MS, 0L)
         var accumulatedToday = prefs.getLong(KEY_ACCUMULATED_TODAY_BYTES, 0L)
 
         if (savedDate != todayStr) {
-            // New calendar day: archive previous day if valid
             if (!savedDate.isNullOrEmpty() && accumulatedToday > 0L) {
                 prefs.edit().putLong("hist_day_$savedDate", accumulatedToday).apply()
             }
-            accumulatedToday = 0L
             prefs.edit()
                 .putString(KEY_USAGE_TRACK_DATE, todayStr)
                 .putLong(KEY_ACCUMULATED_TODAY_BYTES, 0L)
-                .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_RAW_TOTAL_RX, totalRx)
+                .putLong(KEY_LAST_RAW_TOTAL_TX, totalTx)
+                .putLong(KEY_LAST_RAW_MOBILE_RX, mobileRx)
+                .putLong(KEY_LAST_RAW_MOBILE_TX, mobileTx)
                 .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
                 .apply()
             return 0L
         }
 
+        val lastTotalRx = prefs.getLong(KEY_LAST_RAW_TOTAL_RX, -1L)
+        val lastTotalTx = prefs.getLong(KEY_LAST_RAW_TOTAL_TX, -1L)
+        val lastMobileRx = prefs.getLong(KEY_LAST_RAW_MOBILE_RX, -1L)
+        val lastMobileTx = prefs.getLong(KEY_LAST_RAW_MOBILE_TX, -1L)
+
         val rebooted = lastElapsed > 0L && nowElapsed < lastElapsed
-        if (lastBootBytes < 0L || rebooted || currentWifiBoot < lastBootBytes) {
-            // Baseline initialization or counter reset on reboot/counter-drop: start fresh baseline, add 0
+        val anyResetOrUnset = rebooted ||
+            lastTotalRx < 0L || lastTotalTx < 0L ||
+            totalRx < lastTotalRx || totalTx < lastTotalTx ||
+            (mobileRx >= 0L && (lastMobileRx < 0L || mobileRx < lastMobileRx)) ||
+            (mobileTx >= 0L && (lastMobileTx < 0L || mobileTx < lastMobileTx))
+
+        if (anyResetOrUnset) {
             prefs.edit()
                 .putString(KEY_USAGE_TRACK_DATE, todayStr)
-                .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_RAW_TOTAL_RX, totalRx)
+                .putLong(KEY_LAST_RAW_TOTAL_TX, totalTx)
+                .putLong(KEY_LAST_RAW_MOBILE_RX, mobileRx)
+                .putLong(KEY_LAST_RAW_MOBILE_TX, mobileTx)
                 .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
                 .apply()
             return accumulatedToday
         }
 
-        val delta = currentWifiBoot - lastBootBytes
+        val delta = if (isWifiTransportConnected(context)) {
+            val deltaTotalRx = totalRx - lastTotalRx
+            val deltaTotalTx = totalTx - lastTotalTx
+            val deltaMobileRx = if (mobileRx >= 0L) (mobileRx - lastMobileRx).coerceAtLeast(0L) else 0L
+            val deltaMobileTx = if (mobileTx >= 0L) (mobileTx - lastMobileTx).coerceAtLeast(0L) else 0L
+            val deltaWifiRx = (deltaTotalRx - deltaMobileRx).coerceAtLeast(0L)
+            val deltaWifiTx = (deltaTotalTx - deltaMobileTx).coerceAtLeast(0L)
+            deltaWifiRx + deltaWifiTx
+        } else {
+            0L
+        }
+
         if (delta > 0L) {
             accumulatedToday += delta
             prefs.edit()
                 .putLong(KEY_ACCUMULATED_TODAY_BYTES, accumulatedToday)
-                .putLong(KEY_LAST_WIFI_BOOT_BYTES, currentWifiBoot)
+                .putLong(KEY_LAST_RAW_TOTAL_RX, totalRx)
+                .putLong(KEY_LAST_RAW_TOTAL_TX, totalTx)
+                .putLong(KEY_LAST_RAW_MOBILE_RX, mobileRx)
+                .putLong(KEY_LAST_RAW_MOBILE_TX, mobileTx)
                 .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
                 .putLong("hist_day_$todayStr", accumulatedToday)
                 .apply()
-        } else if (lastElapsed == 0L) {
-            prefs.edit().putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed).apply()
+        } else {
+            prefs.edit()
+                .putLong(KEY_LAST_RAW_TOTAL_RX, totalRx)
+                .putLong(KEY_LAST_RAW_TOTAL_TX, totalTx)
+                .putLong(KEY_LAST_RAW_MOBILE_RX, mobileRx)
+                .putLong(KEY_LAST_RAW_MOBILE_TX, mobileTx)
+                .putLong(KEY_LAST_WIFI_ELAPSED_MS, nowElapsed)
+                .apply()
         }
 
         return accumulatedToday
@@ -219,6 +298,7 @@ object WifiMonitorPreferences {
     @Synchronized
     fun syncWifiTodayFloor(context: Context, floorBytes: Long): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureCounterFixMigration(prefs)
         val todayStr = getTodayDateString()
         val savedDate = prefs.getString(KEY_USAGE_TRACK_DATE, "")
         val current = if (savedDate == todayStr) prefs.getLong(KEY_ACCUMULATED_TODAY_BYTES, 0L) else 0L
@@ -234,8 +314,54 @@ object WifiMonitorPreferences {
     }
 
     @Synchronized
+    fun isOsHistoryReconciledV2(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureCounterFixMigration(prefs)
+        return prefs.getBoolean(KEY_OS_HISTORY_RECONCILED_V2, false)
+    }
+
+    @Synchronized
+    fun markOsHistoryReconciledV2(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_OS_HISTORY_RECONCILED_V2, true).commit()
+    }
+
+    fun getAllHistoricalWifiDates(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.all.keys
+            .filter { it.startsWith("hist_day_") }
+            .map { it.removePrefix("hist_day_") }
+    }
+
+    @Synchronized
+    fun setHistoricalDayBytesExact(context: Context, dateStr: String, bytes: Long) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val safeBytes = bytes.coerceAtLeast(0L)
+        if (safeBytes == 0L) {
+            prefs.edit().remove("hist_day_$dateStr").apply()
+        } else {
+            prefs.edit().putLong("hist_day_$dateStr", safeBytes).apply()
+        }
+    }
+
+    @Synchronized
+    fun reconcileTodayWithOsExact(context: Context, dateStr: String, osTodayBytes: Long) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val safeBytes = osTodayBytes.coerceAtLeast(0L)
+        prefs.edit()
+            .putString(KEY_USAGE_TRACK_DATE, dateStr)
+            .putLong(KEY_ACCUMULATED_TODAY_BYTES, safeBytes)
+            .apply {
+                if (safeBytes == 0L) remove("hist_day_$dateStr")
+                else putLong("hist_day_$dateStr", safeBytes)
+            }
+            .apply()
+    }
+
+    @Synchronized
     fun updateMobileTrafficDelta(context: Context): Long {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureCounterFixMigration(prefs)
         val todayStr = getTodayDateString()
         val savedDate = prefs.getString(KEY_MOBILE_TRACK_DATE, "")
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -282,6 +408,8 @@ object WifiMonitorPreferences {
                 .putLong(KEY_LAST_MOBILE_ELAPSED_MS, nowElapsed)
                 .putLong("hist_mobile_day_$todayStr", accumulatedToday)
                 .apply()
+        } else if (lastElapsed == 0L) {
+            prefs.edit().putLong(KEY_LAST_MOBILE_ELAPSED_MS, nowElapsed).apply()
         }
         return accumulatedToday
     }

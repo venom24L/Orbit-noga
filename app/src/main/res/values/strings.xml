@@ -226,7 +226,7 @@
     <!-- Additional UI strings -->
     <string name="stats">STATS</string>
     <string name="crop_floating_bubble">Crop Floating Bubble</string>
-    <string name="crop_guide_hint">Pinch to zoom • Drag to align inside neon circle</string>
+    <string name="crop_guide_hint">Drag circle to any area • Pinch to zoom photo</string>
     <string name="editing_saved_note">Editing Saved Note...</string>
     <string name="cancel_edit">Cancel Edit</string>
     <string name="screen_optics">SCREEN OPTICS</string>
@@ -767,7 +767,21 @@
     <string name="orbit_header_picture_removed">Orbit greeting picture removed</string>
     <string name="orbit_header_picture_failed">Failed to save Orbit picture</string>
     <string name="crop_orbit_picture">Crop Orbit Picture</string>
-    <string name="crop_guide_hint_square">Pinch to zoom • Drag to fit inside the frame</string>
+    <string name="crop_guide_hint_square">Drag frame to any area • Pinch to zoom photo</string>
+    <string name="crop_circle_size_label">Crop size</string>
+    <string name="orbit_header_picture_size_title">Picture Size</string>
+    <string name="orbit_header_picture_size_value_fmt">%1$d dp</string>
+
+    <!-- Monthly Tracker Networks Used Breakdown -->
+    <string name="monthly_networks_title">Networks Used</string>
+    <string name="monthly_networks_count_fmt">%1$d networks</string>
+    <string name="monthly_networks_single_fmt">1 network</string>
+    <string name="monthly_network_unassigned">Unassigned Wi-Fi</string>
+    <string name="monthly_network_other_earlier">Earlier / Untracked Wi-Fi</string>
+    <string name="monthly_networks_empty_wifi">No Wi-Fi networks recorded this month</string>
+    <string name="monthly_networks_empty_wifi_with_os">System Wi-Fi usage was %1$s. Per-network names appear automatically while Orbit tracks Wi-Fi.</string>
+    <string name="monthly_networks_empty_mobile">No mobile data recorded this month</string>
+    <string name="monthly_networks_show_less">Show less</string>
 
     <!-- App Color Set Mixes Tab & 10 Mixes -->
     <string name="color_set_tab_solids">Colors</string>

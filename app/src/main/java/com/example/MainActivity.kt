@@ -87,6 +87,10 @@ import android.app.ActivityManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.geometry.Offset
@@ -99,8 +103,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.hypot
 import java.io.File
 import java.io.FileOutputStream
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -387,6 +393,7 @@ fun MainScreen(
 
     var currentUsername by remember { mutableStateOf(ThemePreferences.getUsername(context).ifBlank { "User" }) }
     var orbitHeaderPictureVersion by remember { mutableIntStateOf(0) }
+    var orbitHeaderPictureSizeDp by remember { mutableIntStateOf(ThemePreferences.getOrbitHeaderPictureSizeDp(context)) }
 
     var isUsageSkipped by remember { mutableStateOf(ThemePreferences.isUsagePermissionSkipped(context)) }
 
@@ -527,6 +534,8 @@ fun MainScreen(
                     isServiceRunning = isServiceRunning,
                     isServiceRunnable = isServiceRunnable,
                     orbitHeaderPictureVersion = orbitHeaderPictureVersion,
+                    orbitHeaderPictureSizeDp = orbitHeaderPictureSizeDp,
+                    onOrbitHeaderPictureUpdated = { orbitHeaderPictureVersion++ },
                     onRequestOverlay = onRequestOverlay,
                     onNavigateToStudio = { selectedTab = MainTab.STUDIO },
                     onNavigateToSettings = { selectedTab = MainTab.SETTINGS },
@@ -581,6 +590,11 @@ fun MainScreen(
                     onUsernameChanged = { newUsername -> currentUsername = newUsername },
                     orbitHeaderPictureVersion = orbitHeaderPictureVersion,
                     onOrbitHeaderPictureUpdated = { orbitHeaderPictureVersion++ },
+                    orbitHeaderPictureSizeDp = orbitHeaderPictureSizeDp,
+                    onOrbitHeaderPictureSizeChanged = { newSize ->
+                        orbitHeaderPictureSizeDp = newSize
+                        ThemePreferences.setOrbitHeaderPictureSizeDp(context, newSize)
+                    },
                     onNavigateToStudio = {
                         openShortcutDirectly = false
                         selectedTab = MainTab.STUDIO
@@ -639,6 +653,8 @@ fun OrbitTabContent(
     isServiceRunning: Boolean,
     isServiceRunnable: Boolean,
     orbitHeaderPictureVersion: Int = 0,
+    orbitHeaderPictureSizeDp: Int = ThemePreferences.getOrbitHeaderPictureSizeDp(context),
+    onOrbitHeaderPictureUpdated: () -> Unit = {},
     onRequestOverlay: () -> Unit,
     onToggleService: () -> Unit,
     onNavigateToStudio: () -> Unit = {},
@@ -654,6 +670,43 @@ fun OrbitTabContent(
     val isFloatingActive = isServiceRunning && hasOverlayPermission
     val headerBitmap = remember(orbitHeaderPictureVersion) {
         ThemePreferences.loadOrbitHeaderBitmap(context)
+    }
+
+    var pendingOrbitPictureUri by remember { mutableStateOf<Uri?>(null) }
+    val orbitPicturePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let { pendingOrbitPictureUri = it }
+    }
+
+    if (pendingOrbitPictureUri != null) {
+        CircularCropDialog(
+            imageUri = pendingOrbitPictureUri!!,
+            context = context,
+            accentColor = primary,
+            isCircular = true,
+            dialogTitle = stringResource(id = R.string.crop_orbit_picture),
+            outputSize = 512,
+            onDismiss = { pendingOrbitPictureUri = null },
+            onCropped = { croppedBitmap ->
+                val saved = ThemePreferences.saveOrbitHeaderBitmap(context, croppedBitmap)
+                if (saved) {
+                    onOrbitHeaderPictureUpdated()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.orbit_header_picture_saved),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.orbit_header_picture_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                pendingOrbitPictureUri = null
+            }
+        )
     }
 
     Column(
@@ -704,9 +757,14 @@ fun OrbitTabContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val pictureSizeDp = orbitHeaderPictureSizeDp.coerceIn(
+                ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP,
+                ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP
+            )
+            val placeholderIconDp = (pictureSizeDp * 0.40f).roundToInt().coerceIn(18, 40)
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(pictureSizeDp.dp)
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
@@ -721,7 +779,11 @@ fun OrbitTabContent(
                         brush = Brush.linearGradient(listOf(primary, secondary)),
                         shape = CircleShape
                     )
-                    .clickable { onNavigateToSettings() }
+                    .clickable {
+                        orbitPicturePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
                     .testTag("orbit_header_picture_window"),
                 contentAlignment = Alignment.Center
             ) {
@@ -739,7 +801,7 @@ fun OrbitTabContent(
                         imageVector = Icons.Default.AddPhotoAlternate,
                         contentDescription = stringResource(id = R.string.orbit_header_picture_cd),
                         tint = primary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(placeholderIconDp.dp)
                     )
                 }
             }
@@ -1894,14 +1956,16 @@ fun CircularCropDialog(
         }
     }
 
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(imageUri) { mutableFloatStateOf(1f) }
+    var imageOffset by remember(imageUri) { mutableStateOf(Offset.Zero) }
+    var cropCenterOffset by remember(imageUri) { mutableStateOf(Offset.Zero) }
 
     val primary = MaterialTheme.colorScheme.primary
     val outerGlow = OrbitTheme.colors.telemetryCyan
     val cropCanvasBg = SlateDarkBackground
     val cropMaskColor = Color(0xEE06080C)
     val resolvedTitle = dialogTitle ?: stringResource(id = R.string.crop_floating_bubble)
+    val density = LocalDensity.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1918,29 +1982,135 @@ fun CircularCropDialog(
                 ) {
                     val containerWidth = constraints.maxWidth.toFloat()
                     val containerHeight = constraints.maxHeight.toFloat()
-                    val cropCircleRadius = Math.min(containerWidth, containerHeight) * 0.38f
-                    val cropDiameter = cropCircleRadius * 2f
+                    val minSide = min(containerWidth, containerHeight)
 
                     val srcW = sourceBitmap.width.toFloat()
                     val srcH = sourceBitmap.height.toFloat()
-                    val fitScale = cropDiameter / Math.min(srcW, srcH)
+                    // Fit the full photo inside the workspace so the user can move the circle cropper to any area
+                    val baseFitScale = min(
+                        (containerWidth * 0.92f) / srcW,
+                        (containerHeight * 0.64f) / srcH
+                    )
 
-                    // Transformable Canvas Image Display with Gesture Detection
+                    val minDesiredRadius = (minSide * 0.11f).coerceAtLeast(32f)
+                    val maxDesiredRadius = (minSide * 0.44f).coerceAtLeast(minDesiredRadius + 2f)
+                    var desiredCropRadius by remember(imageUri, minSide) {
+                        mutableFloatStateOf((minSide * 0.28f).coerceIn(minDesiredRadius, maxDesiredRadius))
+                    }
+
+                    val curDrawW = srcW * baseFitScale * scale
+                    val curDrawH = srcH * baseFitScale * scale
+                    val maxImageBoundRadius = (min(curDrawW, curDrawH) / 2f).coerceAtLeast(16f)
+                    val effectiveCropRadius = desiredCropRadius.coerceIn(
+                        minDesiredRadius.coerceAtMost(maxImageBoundRadius),
+                        min(maxDesiredRadius, maxImageBoundRadius)
+                    )
+
+                    fun clampImageOffset(desired: Offset, curScale: Float): Offset {
+                        val w = srcW * baseFitScale * curScale
+                        val h = srcH * baseFitScale * curScale
+                        val maxPanX = ((w - containerWidth * 0.72f) / 2f).coerceAtLeast(0f)
+                        val maxPanY = ((h - containerHeight * 0.50f) / 2f).coerceAtLeast(0f)
+                        return Offset(
+                            x = desired.x.coerceIn(-maxPanX, maxPanX),
+                            y = desired.y.coerceIn(-maxPanY, maxPanY)
+                        )
+                    }
+
+                    fun clampCropOffset(desired: Offset, imgOff: Offset, curScale: Float, cropR: Float): Offset {
+                        val w = srcW * baseFitScale * curScale
+                        val h = srcH * baseFitScale * curScale
+                        val minX = (imgOff.x - w / 2f) + cropR
+                        val maxX = (imgOff.x + w / 2f) - cropR
+                        val minY = (imgOff.y - h / 2f) + cropR
+                        val maxY = (imgOff.y + h / 2f) - cropR
+                        return Offset(
+                            x = if (minX <= maxX) desired.x.coerceIn(minX, maxX) else imgOff.x,
+                            y = if (minY <= maxY) desired.y.coerceIn(minY, maxY) else imgOff.y
+                        )
+                    }
+
+                    val currentScaleState by rememberUpdatedState(scale)
+                    val currentImageOffsetState by rememberUpdatedState(imageOffset)
+                    val currentCropOffsetState by rememberUpdatedState(cropCenterOffset)
+                    val currentEffectiveRadiusState by rememberUpdatedState(effectiveCropRadius)
+                    val currentDesiredRadiusState by rememberUpdatedState(desiredCropRadius)
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(sourceBitmap) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val newScale = (scale * zoom).coerceIn(1f, 5f)
-                                    val curW = srcW * fitScale * newScale
-                                    val curH = srcH * fitScale * newScale
-                                    val maxPanX = ((curW - cropDiameter) / 2f).coerceAtLeast(0f)
-                                    val maxPanY = ((curH - cropDiameter) / 2f).coerceAtLeast(0f)
-                                    scale = newScale
-                                    offset = Offset(
-                                        x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                        y = (offset.y + pan.y).coerceAtLeast(-maxPanY).coerceAtMost(maxPanY)
+                            .pointerInput(sourceBitmap, containerWidth, containerHeight) {
+                                val touchMarginPx = with(density) { 28.dp.toPx() }
+                                awaitEachGesture {
+                                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+                                    val cX = containerWidth / 2f
+                                    val cY = containerHeight / 2f
+                                    val cropCenter = Offset(
+                                        x = cX + currentCropOffsetState.x,
+                                        y = cY + currentCropOffsetState.y
                                     )
+                                    val distance = hypot(
+                                        firstDown.position.x - cropCenter.x,
+                                        firstDown.position.y - cropCenter.y
+                                    )
+                                    val startedInsideCropper = distance <= (currentEffectiveRadiusState + touchMarginPx)
+                                    var multiTouchActive = false
+
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        if (pressedCount == 0) break
+
+                                        if (pressedCount >= 2) {
+                                            multiTouchActive = true
+                                            val zoom = event.calculateZoom()
+                                            val pan = event.calculatePan()
+                                            val nextScale = (currentScaleState * zoom).coerceIn(1f, 5f)
+                                            val nextImgOff = clampImageOffset(currentImageOffsetState + pan, nextScale)
+                                            val w = srcW * baseFitScale * nextScale
+                                            val h = srcH * baseFitScale * nextScale
+                                            val maxImgR = (min(w, h) / 2f).coerceAtLeast(16f)
+                                            val nextCropR = currentDesiredRadiusState.coerceIn(
+                                                minDesiredRadius.coerceAtMost(maxImgR),
+                                                min(maxDesiredRadius, maxImgR)
+                                            )
+                                            scale = nextScale
+                                            imageOffset = nextImgOff
+                                            cropCenterOffset = clampCropOffset(
+                                                currentCropOffsetState,
+                                                nextImgOff,
+                                                nextScale,
+                                                nextCropR
+                                            )
+                                            event.changes.forEach { it.consume() }
+                                        } else if (!multiTouchActive) {
+                                            val change = event.changes.firstOrNull { it.pressed } ?: break
+                                            val delta = change.positionChange()
+                                            if (delta != Offset.Zero) {
+                                                if (startedInsideCropper) {
+                                                    cropCenterOffset = clampCropOffset(
+                                                        desired = currentCropOffsetState + delta,
+                                                        imgOff = currentImageOffsetState,
+                                                        curScale = currentScaleState,
+                                                        cropR = currentEffectiveRadiusState
+                                                    )
+                                                } else {
+                                                    val nextImgOff = clampImageOffset(
+                                                        currentImageOffsetState + delta,
+                                                        currentScaleState
+                                                    )
+                                                    imageOffset = nextImgOff
+                                                    cropCenterOffset = clampCropOffset(
+                                                        desired = currentCropOffsetState,
+                                                        imgOff = nextImgOff,
+                                                        curScale = currentScaleState,
+                                                        cropR = currentEffectiveRadiusState
+                                                    )
+                                                }
+                                                change.consume()
+                                            }
+                                        }
+                                    } while (event.changes.any { it.pressed })
                                 }
                             }
                     ) {
@@ -1948,14 +2118,14 @@ fun CircularCropDialog(
                             val cX = size.width / 2f
                             val cY = size.height / 2f
 
-                            val displayScale = fitScale * scale
+                            val displayScale = baseFitScale * scale
                             val drawW = srcW * displayScale
                             val drawH = srcH * displayScale
 
-                            val left = (cX + offset.x) - (drawW / 2f)
-                            val top = (cY + offset.y) - (drawH / 2f)
+                            val left = (cX + imageOffset.x) - (drawW / 2f)
+                            val top = (cY + imageOffset.y) - (drawH / 2f)
 
-                            // 1. Draw source bitmap transformed by scale and offset
+                            // 1. Draw full source bitmap at current zoom/pan
                             drawImage(
                                 image = sourceBitmap.asImageBitmap(),
                                 dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
@@ -1963,33 +2133,64 @@ fun CircularCropDialog(
                                 filterQuality = FilterQuality.High
                             )
 
+                            val cropCenterX = cX + cropCenterOffset.x
+                            val cropCenterY = cY + cropCenterOffset.y
+                            val cropCenter = Offset(cropCenterX, cropCenterY)
+
                             if (isCircular) {
-                                // 2. Overlay dark mask outside circular viewport (PathFillType.EvenOdd ensures the circle is transparent)
                                 val overlayPath = Path().apply {
                                     fillType = PathFillType.EvenOdd
                                     addRect(Rect(0f, 0f, size.width, size.height))
-                                    addOval(Rect(cX - cropCircleRadius, cY - cropCircleRadius, cX + cropCircleRadius, cY + cropCircleRadius))
+                                    addOval(
+                                        Rect(
+                                            cropCenterX - effectiveCropRadius,
+                                            cropCenterY - effectiveCropRadius,
+                                            cropCenterX + effectiveCropRadius,
+                                            cropCenterY + effectiveCropRadius
+                                        )
+                                    )
                                 }
                                 drawPath(overlayPath, color = cropMaskColor)
 
-                                // 3. Outer Glow Ring
                                 drawCircle(
                                     color = outerGlow.copy(alpha = 0.35f),
-                                    radius = cropCircleRadius + 4.dp.toPx(),
-                                    center = Offset(cX, cY),
+                                    radius = effectiveCropRadius + 4.dp.toPx(),
+                                    center = cropCenter,
                                     style = Stroke(width = 6.dp.toPx())
                                 )
 
-                                // 4. Inner Primary Crop Ring
                                 drawCircle(
                                     color = primary,
-                                    radius = cropCircleRadius,
-                                    center = Offset(cX, cY),
+                                    radius = effectiveCropRadius,
+                                    center = cropCenter,
                                     style = Stroke(width = 3.dp.toPx())
+                                )
+
+                                // Cardinal grab handles & subtle center crosshair showing the circle itself can be moved
+                                val tickLen = 8.dp.toPx()
+                                val handleColor = SlateDarkInkPrimary.copy(alpha = 0.85f)
+                                drawLine(
+                                    color = handleColor,
+                                    start = Offset(cropCenterX - tickLen, cropCenterY),
+                                    end = Offset(cropCenterX + tickLen, cropCenterY),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = handleColor,
+                                    start = Offset(cropCenterX, cropCenterY - tickLen),
+                                    end = Offset(cropCenterX, cropCenterY + tickLen),
+                                    strokeWidth = 1.5.dp.toPx(),
+                                    cap = StrokeCap.Round
                                 )
                             } else {
                                 val cornerPx = 28.dp.toPx()
-                                val frameRect = Rect(cX - cropCircleRadius, cY - cropCircleRadius, cX + cropCircleRadius, cY + cropCircleRadius)
+                                val frameRect = Rect(
+                                    cropCenterX - effectiveCropRadius,
+                                    cropCenterY - effectiveCropRadius,
+                                    cropCenterX + effectiveCropRadius,
+                                    cropCenterY + effectiveCropRadius
+                                )
                                 val overlayPath = Path().apply {
                                     fillType = PathFillType.EvenOdd
                                     addRect(Rect(0f, 0f, size.width, size.height))
@@ -2050,9 +2251,13 @@ fun CircularCropDialog(
                             onClick = {
                                 val cropped = performCircularCrop(
                                     source = sourceBitmap,
+                                    baseDisplayScale = baseFitScale,
                                     userScale = scale,
-                                    offset = offset,
-                                    cropRadiusOnScreen = cropCircleRadius,
+                                    imageOffset = imageOffset,
+                                    cropCenterOffset = cropCenterOffset,
+                                    cropRadiusOnScreen = effectiveCropRadius,
+                                    containerWidth = containerWidth,
+                                    containerHeight = containerHeight,
                                     isCircular = isCircular,
                                     outputSize = outputSize
                                 )
@@ -2069,23 +2274,60 @@ fun CircularCropDialog(
                         }
                     }
 
-                    // Bottom Controls Guide
+                    // Bottom Controls: Crop Circle Size Slider + Hint
                     Surface(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 28.dp, start = 20.dp, end = 20.dp),
+                            .padding(bottom = 20.dp, start = 20.dp, end = 20.dp),
                         shape = RoundedCornerShape(OrbitRadii.control),
-                        color = SlateDarkSurface.copy(alpha = 0.9f),
+                        color = SlateDarkSurface.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
                     ) {
-                        Text(
-                            text = if (isCircular) stringResource(id = R.string.crop_guide_hint) else stringResource(id = R.string.crop_guide_hint_square),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateDarkInkPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val sliderMax = min(maxDesiredRadius, maxImageBoundRadius).coerceAtLeast(minDesiredRadius + 1f)
+                            val sliderMin = minDesiredRadius.coerceAtMost(sliderMax - 1f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.crop_circle_size_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SlateDarkInkPrimary
+                                )
+                                Slider(
+                                    value = effectiveCropRadius.coerceIn(sliderMin, sliderMax),
+                                    onValueChange = { newRadius ->
+                                        desiredCropRadius = newRadius
+                                        cropCenterOffset = clampCropOffset(
+                                            desired = cropCenterOffset,
+                                            imgOff = imageOffset,
+                                            curScale = scale,
+                                            cropR = newRadius.coerceAtMost(maxImageBoundRadius)
+                                        )
+                                    },
+                                    valueRange = sliderMin..sliderMax,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = primary,
+                                        activeTrackColor = primary
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Text(
+                                text = if (isCircular) stringResource(id = R.string.crop_guide_hint) else stringResource(id = R.string.crop_guide_hint_square),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SlateDarkInkPrimary.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else {
@@ -2099,9 +2341,13 @@ fun CircularCropDialog(
 
 private fun performCircularCrop(
     source: Bitmap,
+    baseDisplayScale: Float,
     userScale: Float,
-    offset: Offset,
+    imageOffset: Offset,
+    cropCenterOffset: Offset,
     cropRadiusOnScreen: Float,
+    containerWidth: Float,
+    containerHeight: Float,
     isCircular: Boolean = true,
     outputSize: Int = 256
 ): Bitmap {
@@ -2118,17 +2364,24 @@ private fun performCircularCrop(
     val srcW = safeSource.width.toFloat()
     val srcH = safeSource.height.toFloat()
 
-    val cropDiameterOnScreen = cropRadiusOnScreen * 2f
-    val baseFitScale = cropDiameterOnScreen / Math.min(srcW, srcH)
-    val totalDisplayScale = baseFitScale * userScale
+    val totalDisplayScale = baseDisplayScale * userScale
+    val drawW = srcW * totalDisplayScale
+    val drawH = srcH * totalDisplayScale
 
+    val cX = containerWidth / 2f
+    val cY = containerHeight / 2f
+
+    val imgLeftOnScreen = (cX + imageOffset.x) - (drawW / 2f)
+    val imgTopOnScreen = (cY + imageOffset.y) - (drawH / 2f)
+
+    val cropLeftOnScreen = (cX + cropCenterOffset.x) - cropRadiusOnScreen
+    val cropTopOnScreen = (cY + cropCenterOffset.y) - cropRadiusOnScreen
+
+    val cropDiameterOnScreen = (cropRadiusOnScreen * 2f).coerceAtLeast(1f)
     val screenToOutputRatio = outputSize / cropDiameterOnScreen
 
-    val drawW = srcW * totalDisplayScale * screenToOutputRatio
-    val drawH = srcH * totalDisplayScale * screenToOutputRatio
-
-    val drawX = outputRadius + (offset.x * screenToOutputRatio) - (drawW / 2f)
-    val drawY = outputRadius + (offset.y * screenToOutputRatio) - (drawH / 2f)
+    val drawX = (imgLeftOnScreen - cropLeftOnScreen) * screenToOutputRatio
+    val drawY = (imgTopOnScreen - cropTopOnScreen) * screenToOutputRatio
 
     val matrix = Matrix()
     matrix.postScale(totalDisplayScale * screenToOutputRatio, totalDisplayScale * screenToOutputRatio)
@@ -3602,6 +3855,8 @@ fun SettingsTabContent(
     onUsernameChanged: (String) -> Unit = {},
     orbitHeaderPictureVersion: Int = 0,
     onOrbitHeaderPictureUpdated: () -> Unit = {},
+    orbitHeaderPictureSizeDp: Int = ThemePreferences.getOrbitHeaderPictureSizeDp(context),
+    onOrbitHeaderPictureSizeChanged: (Int) -> Unit = {},
     onNavigateToStudio: () -> Unit = {},
     currentLanguage: String,
     onLanguageChanged: (String) -> Unit,
@@ -3978,6 +4233,45 @@ fun SettingsTabContent(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
+                )
+            }
+
+            // Orbit Greeting Picture Size Slider
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.orbit_header_picture_size_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(id = R.string.orbit_header_picture_size_value_fmt, orbitHeaderPictureSizeDp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primary
+                    )
+                }
+                Slider(
+                    value = orbitHeaderPictureSizeDp.toFloat(),
+                    onValueChange = { newValue ->
+                        onOrbitHeaderPictureSizeChanged(newValue.roundToInt())
+                    },
+                    valueRange = ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat()..ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat(),
+                    steps = 15,
+                    colors = SliderDefaults.colors(
+                        thumbColor = primary,
+                        activeTrackColor = primary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_orbit_picture_size_slider")
                 )
             }
 

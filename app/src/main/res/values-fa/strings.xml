@@ -197,7 +197,7 @@
     <!-- Additional UI strings -->
     <string name="stats">آمار</string>
     <string name="crop_floating_bubble">برش حباب شناور</string>
-    <string name="crop_guide_hint">برای بزرگنمایی لمس کنید • برای تنظیم داخل دایره جابجا کنید</string>
+    <string name="crop_guide_hint">دایره را به هر بخش بکشید • برای بزرگنمایی تصویر نیشگون بگیرید</string>
     <string name="editing_saved_note">در حال ویرایش یادداشت ذخیره‌شده...</string>
     <string name="cancel_edit">انصراف از ویرایش</string>
     <string name="screen_optics">بینایی صفحه</string>
@@ -755,7 +755,20 @@
     <string name="orbit_header_picture_removed">تصویر اوربیت حذف شد</string>
     <string name="orbit_header_picture_failed">ذخیره تصویر ناموفق بود</string>
     <string name="crop_orbit_picture">برش تصویر اوربیت</string>
-    <string name="crop_guide_hint_square">بزرگ‌نمایی و جابه‌جایی برای تنظیم در قاب</string>
+    <string name="crop_guide_hint_square">کادر را به هر بخش بکشید • برای بزرگنمایی تصویر نیشگون بگیرید</string>
+    <string name="crop_circle_size_label">اندازه برش</string>
+    <string name="orbit_header_picture_size_title">اندازه تصویر</string>
+    <string name="orbit_header_picture_size_value_fmt">%1$d dp</string>
+
+    <string name="monthly_networks_title">شبکه‌های استفاده‌شده</string>
+    <string name="monthly_networks_count_fmt">%1$d شبکه</string>
+    <string name="monthly_networks_single_fmt">۱ شبکه</string>
+    <string name="monthly_network_unassigned">وای‌فای تخصیص‌نیافته</string>
+    <string name="monthly_network_other_earlier">مصرف قبلی / ثبت‌نشده</string>
+    <string name="monthly_networks_empty_wifi">هیچ شبکه وای‌فایی در این ماه ثبت نشده است</string>
+    <string name="monthly_networks_empty_wifi_with_os">مصرف کل سیستم %1$s بوده است. نام شبکه‌ها هنگام ردیابی اوربیت ثبت می‌شود.</string>
+    <string name="monthly_networks_empty_mobile">مصرف داده موبایل در این ماه ثبت نشده است</string>
+    <string name="monthly_networks_show_less">نمایش کمتر</string>
 
     <string name="color_set_tab_solids">رنگ‌ها</string>
     <string name="color_set_tab_mixes">ترکیب‌ها</string>

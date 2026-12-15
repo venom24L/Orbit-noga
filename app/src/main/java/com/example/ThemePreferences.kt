@@ -351,6 +351,22 @@ object ThemePreferences {
     }
 
     private const val ORBIT_HEADER_PICTURE_FILENAME = "orbit_header_picture.png"
+    private const val KEY_ORBIT_HEADER_PICTURE_SIZE_DP = "orbit_header_picture_size_dp"
+    const val DEFAULT_ORBIT_HEADER_PICTURE_SIZE_DP = 64
+    const val MIN_ORBIT_HEADER_PICTURE_SIZE_DP = 44
+    const val MAX_ORBIT_HEADER_PICTURE_SIZE_DP = 108
+
+    fun getOrbitHeaderPictureSizeDp(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_ORBIT_HEADER_PICTURE_SIZE_DP, DEFAULT_ORBIT_HEADER_PICTURE_SIZE_DP)
+            .coerceIn(MIN_ORBIT_HEADER_PICTURE_SIZE_DP, MAX_ORBIT_HEADER_PICTURE_SIZE_DP)
+    }
+
+    fun setOrbitHeaderPictureSizeDp(context: Context, sizeDp: Int) {
+        val clamped = sizeDp.coerceIn(MIN_ORBIT_HEADER_PICTURE_SIZE_DP, MAX_ORBIT_HEADER_PICTURE_SIZE_DP)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putInt(KEY_ORBIT_HEADER_PICTURE_SIZE_DP, clamped).apply()
+    }
 
     fun loadOrbitHeaderBitmap(context: Context): Bitmap? {
         val file = File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME)

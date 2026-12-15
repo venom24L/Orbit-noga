@@ -87,6 +87,13 @@ object WifiSsidResolver {
         }
     }
 
+    private var lastCounterTotalRx = -1L
+    private var lastCounterTotalTx = -1L
+    private var lastCounterMobileRx = -1L
+    private var lastCounterMobileTx = -1L
+    private var safeCumulativeWifiBytes = 0L
+
+    @Synchronized
     fun readCurrentWifiCounterBytes(): Long? {
         return try {
             val totalRx = TrafficStats.getTotalRxBytes()
@@ -96,9 +103,27 @@ object WifiSsidResolver {
             }
             val mobileRx = TrafficStats.getMobileRxBytes()
             val mobileTx = TrafficStats.getMobileTxBytes()
-            val wifiRx = if (mobileRx >= 0L) (totalRx - mobileRx).coerceAtLeast(0L) else totalRx
-            val wifiTx = if (mobileTx >= 0L) (totalTx - mobileTx).coerceAtLeast(0L) else totalTx
-            wifiRx + wifiTx
+
+            val anyResetOrUnset = lastCounterTotalRx < 0L || lastCounterTotalTx < 0L ||
+                totalRx < lastCounterTotalRx || totalTx < lastCounterTotalTx ||
+                (mobileRx >= 0L && (lastCounterMobileRx < 0L || mobileRx < lastCounterMobileRx)) ||
+                (mobileTx >= 0L && (lastCounterMobileTx < 0L || mobileTx < lastCounterMobileTx))
+
+            if (!anyResetOrUnset) {
+                val deltaTotalRx = totalRx - lastCounterTotalRx
+                val deltaTotalTx = totalTx - lastCounterTotalTx
+                val deltaMobileRx = if (mobileRx >= 0L) (mobileRx - lastCounterMobileRx).coerceAtLeast(0L) else 0L
+                val deltaMobileTx = if (mobileTx >= 0L) (mobileTx - lastCounterMobileTx).coerceAtLeast(0L) else 0L
+                val deltaWifiRx = (deltaTotalRx - deltaMobileRx).coerceAtLeast(0L)
+                val deltaWifiTx = (deltaTotalTx - deltaMobileTx).coerceAtLeast(0L)
+                safeCumulativeWifiBytes += (deltaWifiRx + deltaWifiTx)
+            }
+
+            lastCounterTotalRx = totalRx
+            lastCounterTotalTx = totalTx
+            lastCounterMobileRx = mobileRx
+            lastCounterMobileTx = mobileTx
+            safeCumulativeWifiBytes
         } catch (_: Throwable) {
             null
         }
