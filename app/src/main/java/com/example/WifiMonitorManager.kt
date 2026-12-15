@@ -95,7 +95,7 @@ data class WifiTelemetryMetrics(
     val isConnected: Boolean = false,
     val isWifi: Boolean = false,
     val isMobile: Boolean = false,
-    val headerLabel: String = "NOT CONNECTED",
+    val headerLabel: String = "",
     val networkTitle: String = "",
     val linkAndBand: String = "—",
     val ssid: String = "",
@@ -550,10 +550,10 @@ object WifiMonitorManager {
 
         // 3. Header, Title, Link & Band
         val headerLabel = when {
-            !isConnected -> "NOT CONNECTED"
-            isWifi -> "CONNECTED WI-FI"
-            isMobile -> "CONNECTED MOBILE DATA"
-            else -> "CONNECTED"
+            !isConnected -> context.getString(R.string.header_not_connected)
+            isWifi -> context.getString(R.string.header_connected_wifi)
+            isMobile -> context.getString(R.string.header_connected_mobile)
+            else -> context.getString(R.string.header_connected)
         }
 
         val networkTitle = when {
@@ -577,7 +577,7 @@ object WifiMonitorManager {
                 }
             }
             isMobile -> {
-                if (networkGeneration.isNotBlank()) networkGeneration else "Cellular"
+                if (networkGeneration.isNotBlank()) networkGeneration else context.getString(R.string.network_cellular)
             }
             else -> "—"
         }
@@ -825,9 +825,9 @@ object WifiMonitorManager {
             val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
             val carrier = tm?.networkOperatorName?.takeIf { it.isNotBlank() }
                 ?: tm?.simOperatorName?.takeIf { it.isNotBlank() }
-            carrier ?: "Mobile Data"
+            carrier ?: context.getString(R.string.wifi_app_usage_filter_mobile)
         } catch (_: Throwable) {
-            "Mobile Data"
+            context.getString(R.string.wifi_app_usage_filter_mobile)
         }
     }
 
@@ -870,12 +870,13 @@ object WifiMonitorManager {
             if (raw.isNotBlank() && raw != "<unknown ssid>" && raw != "0x") {
                 raw
             } else if (frequencyBand.isNotBlank()) {
-                "Wi-Fi ($frequencyBand)"
+                context.getString(R.string.wifi_band_fmt, frequencyBand)
             } else {
                 context.getString(R.string.wifi_connected_generic)
             }
         } catch (_: Throwable) {
-            if (frequencyBand.isNotBlank()) "Wi-Fi ($frequencyBand)" else context.getString(R.string.wifi_connected_generic)
+            if (frequencyBand.isNotBlank()) context.getString(R.string.wifi_band_fmt, frequencyBand)
+            else context.getString(R.string.wifi_connected_generic)
         }
     }
 

@@ -337,7 +337,7 @@ fun WifiMonitorCockpitContent(
                                 .background(if (metrics.isConnected) statusSuccess.copy(alpha = pulseAlpha) else statusDanger)
                         )
                         Text(
-                            text = metrics.headerLabel,
+                            text = metrics.headerLabel.ifBlank { stringResource(id = R.string.header_not_connected) },
                             color = if (metrics.isConnected) telemetryCyan else statusDanger,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
@@ -423,7 +423,7 @@ fun WifiMonitorCockpitContent(
                                     .background(pingColor)
                             )
                             Text(
-                                text = "${metrics.pingMs} ms",
+                                text = stringResource(id = R.string.ping_ms_fmt, metrics.pingMs),
                                 color = pingColor,
                                 style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
                                 fontSize = 10.sp
@@ -686,7 +686,7 @@ fun WifiMonitorCockpitContent(
                                     fontSize = 20.sp
                                 )
                                 Text(
-                                    text = "NO DATA",
+                                    text = stringResource(id = R.string.wifi_gauge_no_data),
                                     color = inkDim,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
@@ -700,7 +700,7 @@ fun WifiMonitorCockpitContent(
                                     fontSize = 18.sp
                                 )
                                 Text(
-                                    text = "LIMIT",
+                                    text = stringResource(id = R.string.wifi_gauge_limit),
                                     color = if (isLimitExceeded) statusDanger else telemetryCyan,
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold
@@ -1118,7 +1118,7 @@ fun WifiMonitorCockpitContent(
                         accent = pingStatColor,
                         icon = Icons.Default.Sensors,
                         label = stringResource(R.string.wifi_metric_latency),
-                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        value = if (metrics.pingMs >= 0) stringResource(id = R.string.ping_ms_fmt, metrics.pingMs) else stringResource(id = R.string.ping_offline),
                         barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
                     )
                 }
@@ -1153,7 +1153,7 @@ fun WifiMonitorCockpitContent(
                         accent = pingStatColor,
                         icon = Icons.Default.Sensors,
                         label = stringResource(R.string.wifi_metric_latency),
-                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        value = if (metrics.pingMs >= 0) stringResource(id = R.string.ping_ms_fmt, metrics.pingMs) else stringResource(id = R.string.ping_offline),
                         barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
                     )
                 }
@@ -1198,7 +1198,7 @@ fun WifiMonitorCockpitContent(
                         accent = pingStatColor,
                         icon = Icons.Default.Sensors,
                         label = stringResource(R.string.wifi_metric_latency),
-                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        value = if (metrics.pingMs >= 0) stringResource(id = R.string.ping_ms_fmt, metrics.pingMs) else stringResource(id = R.string.ping_offline),
                         barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
                     )
                 }

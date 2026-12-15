@@ -26,19 +26,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -56,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -69,22 +78,27 @@ import com.example.ui.theme.OrbitTheme
 import com.example.ui.theme.rtlSafeLetterSpacing
 
 /**
- * Steps in the live interactive tour taking the user across Orbit, Studio, Shortcuts, and Wi-Fi.
+ * Complete 9-step live interactive tour covering every Orbit feature.
+ * Users can advance, go back, or skip at any step via the Skip Tour button.
  */
 enum class TourStep(
     val stepIndex: Int,
-    val totalSteps: Int = 5
+    val totalSteps: Int = 9
 ) {
     ACTIVATE_ORBIT(1),
-    ORBIT_OVERLAY_TOOLS(2),
-    STUDIO_CUSTOMIZATION(3),
-    PIN_SYSTEM_SHORTCUTS(4),
-    WIFI_AND_APP_USAGE(5)
+    HOME_RAM_AND_TELEMETRY(2),
+    ORBIT_OVERLAY_TOOLS(3),
+    TOOLS_TOGGLES(4),
+    STUDIO_BUBBLE_AND_COLLECTION(5),
+    STUDIO_PROFILE_AND_COLORS(6),
+    PIN_SYSTEM_SHORTCUTS(7),
+    WIFI_MONTHLY_AND_APPS(8),
+    SETUP_AND_PREFERENCES(9)
 }
 
 /**
- * A live interactive guide overlay that visibly navigates the user through the app,
- * explaining Orbit activation, overlay tools, Studio styling, Shortcuts, and Wi-Fi tracking.
+ * Live interactive guide overlay that navigates across Orbit, Tools, Studio,
+ * Shortcuts, Wi-Fi, and Setup while letting users skip at any time.
  */
 @Composable
 fun LiveTourGuideOverlay(
@@ -97,13 +111,18 @@ fun LiveTourGuideOverlay(
     val cs = MaterialTheme.colorScheme
     val ext = OrbitTheme.colors
     val layoutDirection = LocalLayoutDirection.current
+    val scrollState = rememberScrollState()
 
     val accentForStep = when (currentStep) {
         TourStep.ACTIVATE_ORBIT,
-        TourStep.STUDIO_CUSTOMIZATION,
-        TourStep.PIN_SYSTEM_SHORTCUTS -> cs.primary
         TourStep.ORBIT_OVERLAY_TOOLS,
-        TourStep.WIFI_AND_APP_USAGE -> ext.telemetryCyan
+        TourStep.STUDIO_BUBBLE_AND_COLLECTION,
+        TourStep.PIN_SYSTEM_SHORTCUTS,
+        TourStep.SETUP_AND_PREFERENCES -> cs.primary
+        TourStep.HOME_RAM_AND_TELEMETRY,
+        TourStep.TOOLS_TOGGLES,
+        TourStep.STUDIO_PROFILE_AND_COLORS,
+        TourStep.WIFI_MONTHLY_AND_APPS -> ext.telemetryCyan
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "tour_pulse")
@@ -149,23 +168,24 @@ fun LiveTourGuideOverlay(
                     ),
                     shape = RoundedCornerShape(OrbitRadii.cardLarge)
                 )
+                .verticalScroll(scrollState)
                 .padding(22.dp)
         ) {
-            // Top Bar: 5 step progress pills + Skip button
+            // Top Bar: 9 step progress pills + Skip Tour button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     (1..currentStep.totalSteps).forEach { stepNum ->
                         val isActive = stepNum == currentStep.stepIndex
                         val isPast = stepNum < currentStep.stepIndex
                         val pillWidth by animateDpAsState(
-                            targetValue = if (isActive) 24.dp else 10.dp,
+                            targetValue = if (isActive) 20.dp else 8.dp,
                             label = "tour_pill_$stepNum"
                         )
                         Box(
@@ -199,7 +219,7 @@ fun LiveTourGuideOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Step Badge & Icon Header
             Row(
@@ -208,10 +228,14 @@ fun LiveTourGuideOverlay(
             ) {
                 val stepIcon: ImageVector = when (currentStep) {
                     TourStep.ACTIVATE_ORBIT -> Icons.Default.PlayCircle
+                    TourStep.HOME_RAM_AND_TELEMETRY -> Icons.Default.Memory
                     TourStep.ORBIT_OVERLAY_TOOLS -> Icons.Default.RadioButtonChecked
-                    TourStep.STUDIO_CUSTOMIZATION -> Icons.Default.Palette
+                    TourStep.TOOLS_TOGGLES -> Icons.Default.Tune
+                    TourStep.STUDIO_BUBBLE_AND_COLLECTION -> Icons.Default.Palette
+                    TourStep.STUDIO_PROFILE_AND_COLORS -> Icons.Default.ColorLens
                     TourStep.PIN_SYSTEM_SHORTCUTS -> Icons.Default.NotificationsActive
-                    TourStep.WIFI_AND_APP_USAGE -> Icons.Default.Wifi
+                    TourStep.WIFI_MONTHLY_AND_APPS -> Icons.Default.Wifi
+                    TourStep.SETUP_AND_PREFERENCES -> Icons.Default.Settings
                 }
 
                 Box(
@@ -237,10 +261,14 @@ fun LiveTourGuideOverlay(
                     Text(
                         text = when (currentStep) {
                             TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_badge)
-                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_badge)
-                            TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_badge)
-                            TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_badge)
-                            TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_badge)
+                            TourStep.HOME_RAM_AND_TELEMETRY -> stringResource(id = R.string.live_tour_step2_badge)
+                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step3_badge)
+                            TourStep.TOOLS_TOGGLES -> stringResource(id = R.string.live_tour_step4_badge)
+                            TourStep.STUDIO_BUBBLE_AND_COLLECTION -> stringResource(id = R.string.live_tour_step5_badge)
+                            TourStep.STUDIO_PROFILE_AND_COLORS -> stringResource(id = R.string.live_tour_step6_badge)
+                            TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step7_badge)
+                            TourStep.WIFI_MONTHLY_AND_APPS -> stringResource(id = R.string.live_tour_step8_badge)
+                            TourStep.SETUP_AND_PREFERENCES -> stringResource(id = R.string.live_tour_step9_badge)
                         },
                         color = accentForStep,
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -252,10 +280,14 @@ fun LiveTourGuideOverlay(
                     Text(
                         text = when (currentStep) {
                             TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_title)
-                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_title)
-                            TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_title)
-                            TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_title)
-                            TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_title)
+                            TourStep.HOME_RAM_AND_TELEMETRY -> stringResource(id = R.string.live_tour_step2_title)
+                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step3_title)
+                            TourStep.TOOLS_TOGGLES -> stringResource(id = R.string.live_tour_step4_title)
+                            TourStep.STUDIO_BUBBLE_AND_COLLECTION -> stringResource(id = R.string.live_tour_step5_title)
+                            TourStep.STUDIO_PROFILE_AND_COLORS -> stringResource(id = R.string.live_tour_step6_title)
+                            TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step7_title)
+                            TourStep.WIFI_MONTHLY_AND_APPS -> stringResource(id = R.string.live_tour_step8_title)
+                            TourStep.SETUP_AND_PREFERENCES -> stringResource(id = R.string.live_tour_step9_title)
                         },
                         color = cs.onSurface,
                         style = MaterialTheme.typography.titleMedium
@@ -269,10 +301,14 @@ fun LiveTourGuideOverlay(
             Text(
                 text = when (currentStep) {
                     TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_desc)
-                    TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_desc)
-                    TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_desc)
-                    TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_desc)
-                    TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_desc)
+                    TourStep.HOME_RAM_AND_TELEMETRY -> stringResource(id = R.string.live_tour_step2_desc)
+                    TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step3_desc)
+                    TourStep.TOOLS_TOGGLES -> stringResource(id = R.string.live_tour_step4_desc)
+                    TourStep.STUDIO_BUBBLE_AND_COLLECTION -> stringResource(id = R.string.live_tour_step5_desc)
+                    TourStep.STUDIO_PROFILE_AND_COLORS -> stringResource(id = R.string.live_tour_step6_desc)
+                    TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step7_desc)
+                    TourStep.WIFI_MONTHLY_AND_APPS -> stringResource(id = R.string.live_tour_step8_desc)
+                    TourStep.SETUP_AND_PREFERENCES -> stringResource(id = R.string.live_tour_step9_desc)
                 },
                 color = cs.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
@@ -311,32 +347,60 @@ fun LiveTourGuideOverlay(
                         )
                     }
                 }
-                TourStep.ORBIT_OVERLAY_TOOLS -> {
+                TourStep.HOME_RAM_AND_TELEMETRY -> {
                     TourContextCallout(
-                        icon = Icons.Default.Widgets,
+                        icon = Icons.Default.Speed,
                         tint = ext.telemetryCyan,
                         text = stringResource(id = R.string.live_tour_step2_context)
                     )
                 }
-                TourStep.STUDIO_CUSTOMIZATION -> {
+                TourStep.ORBIT_OVERLAY_TOOLS -> {
+                    TourContextCallout(
+                        icon = Icons.Default.Widgets,
+                        tint = cs.primary,
+                        text = stringResource(id = R.string.live_tour_step3_context)
+                    )
+                }
+                TourStep.TOOLS_TOGGLES -> {
+                    TourContextCallout(
+                        icon = Icons.Default.Tune,
+                        tint = ext.telemetryCyan,
+                        text = stringResource(id = R.string.live_tour_step4_context)
+                    )
+                }
+                TourStep.STUDIO_BUBBLE_AND_COLLECTION -> {
                     TourContextCallout(
                         icon = Icons.Default.AutoAwesome,
                         tint = cs.primary,
-                        text = stringResource(id = R.string.live_tour_step3_context)
+                        text = stringResource(id = R.string.live_tour_step5_context)
+                    )
+                }
+                TourStep.STUDIO_PROFILE_AND_COLORS -> {
+                    TourContextCallout(
+                        icon = Icons.Default.AccountCircle,
+                        tint = ext.telemetryCyan,
+                        text = stringResource(id = R.string.live_tour_step6_context)
                     )
                 }
                 TourStep.PIN_SYSTEM_SHORTCUTS -> {
                     TourContextCallout(
                         icon = Icons.Default.AltRoute,
                         tint = cs.primary,
-                        text = stringResource(id = R.string.live_tour_step4_callout)
+                        text = stringResource(id = R.string.live_tour_step7_callout)
                     )
                 }
-                TourStep.WIFI_AND_APP_USAGE -> {
+                TourStep.WIFI_MONTHLY_AND_APPS -> {
                     TourContextCallout(
                         icon = Icons.Default.DataUsage,
                         tint = ext.telemetryCyan,
-                        text = stringResource(id = R.string.live_tour_step5_context)
+                        text = stringResource(id = R.string.live_tour_step8_context)
+                    )
+                }
+                TourStep.SETUP_AND_PREFERENCES -> {
+                    TourContextCallout(
+                        icon = Icons.Default.Settings,
+                        tint = cs.primary,
+                        text = stringResource(id = R.string.live_tour_step9_context)
                     )
                 }
             }
@@ -344,23 +408,18 @@ fun LiveTourGuideOverlay(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Navigation Buttons Row: Back + Next/Finish
+            val steps = TourStep.entries
+            val currentIdx = steps.indexOf(currentStep)
+            val isLastStep = currentIdx == steps.lastIndex
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (currentStep.stepIndex > 1) {
+                if (currentIdx > 0) {
                     OutlinedButton(
-                        onClick = {
-                            val prevStep = when (currentStep) {
-                                TourStep.ACTIVATE_ORBIT -> TourStep.ACTIVATE_ORBIT
-                                TourStep.ORBIT_OVERLAY_TOOLS -> TourStep.ACTIVATE_ORBIT
-                                TourStep.STUDIO_CUSTOMIZATION -> TourStep.ORBIT_OVERLAY_TOOLS
-                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.STUDIO_CUSTOMIZATION
-                                TourStep.WIFI_AND_APP_USAGE -> TourStep.PIN_SYSTEM_SHORTCUTS
-                            }
-                            onStepChange(prevStep)
-                        },
+                        onClick = { onStepChange(steps[currentIdx - 1]) },
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -383,24 +442,16 @@ fun LiveTourGuideOverlay(
                     }
                 }
 
-                val isLastStep = currentStep == TourStep.WIFI_AND_APP_USAGE
                 Button(
                     onClick = {
                         if (isLastStep) {
                             onDismissTour()
                         } else {
-                            val nextStep = when (currentStep) {
-                                TourStep.ACTIVATE_ORBIT -> TourStep.ORBIT_OVERLAY_TOOLS
-                                TourStep.ORBIT_OVERLAY_TOOLS -> TourStep.STUDIO_CUSTOMIZATION
-                                TourStep.STUDIO_CUSTOMIZATION -> TourStep.PIN_SYSTEM_SHORTCUTS
-                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.WIFI_AND_APP_USAGE
-                                TourStep.WIFI_AND_APP_USAGE -> TourStep.WIFI_AND_APP_USAGE
-                            }
-                            onStepChange(nextStep)
+                            onStepChange(steps[currentIdx + 1])
                         }
                     },
                     modifier = Modifier
-                        .weight(if (currentStep.stepIndex > 1) 1.5f else 1f)
+                        .weight(if (currentIdx > 0) 1.5f else 1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("live_tour_next_button"),
                     colors = ButtonDefaults.buttonColors(
@@ -433,7 +484,7 @@ fun LiveTourGuideOverlay(
 @Composable
 private fun TourContextCallout(
     icon: ImageVector,
-    tint: androidx.compose.ui.graphics.Color,
+    tint: Color,
     text: String
 ) {
     val cs = MaterialTheme.colorScheme

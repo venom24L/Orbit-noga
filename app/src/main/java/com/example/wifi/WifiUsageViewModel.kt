@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.WifiMonitorManager
 import com.example.data.ManualWifiNetwork
 import com.example.data.OrbitDatabase
@@ -134,6 +135,9 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
             unassignedBytes
         ).coerceAtLeast(1L)
 
+        val appCtx = getApplication<Application>()
+        val nowLabel = appCtx.getString(R.string.wifi_status_now)
+        val readyLabel = appCtx.getString(R.string.wifi_status_ready)
         val rawCombined = allNetworkNames.map { name ->
             val usageRow = regularRowsByName[name]
             val manualProfile = manualProfilesByName[name]
@@ -143,10 +147,15 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
                 usageRow != null && usageRow.firstActiveTimeMs > 0L -> formatActiveRange(
                     firstMs = usageRow.firstActiveTimeMs,
                     lastMs = usageRow.lastActiveTimeMs,
-                    isActive = isActive
+                    isActive = isActive,
+                    nowLabel = nowLabel,
+                    readyLabel = readyLabel,
+                    nowRangeProvider = { startStr ->
+                        appCtx.getString(R.string.wifi_time_range_to_now_fmt, startStr)
+                    }
                 )
-                isActive -> "Now"
-                else -> "Ready"
+                isActive -> nowLabel
+                else -> readyLabel
             }
             WifiSsidRowUi(
                 ssid = name,
@@ -403,12 +412,19 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
 
-        fun formatActiveRange(firstMs: Long, lastMs: Long, isActive: Boolean): String {
-            if (firstMs <= 0L) return if (isActive) "Now" else "Ready"
+        fun formatActiveRange(
+            firstMs: Long,
+            lastMs: Long,
+            isActive: Boolean,
+            nowLabel: String = "Now",
+            readyLabel: String = "Ready",
+            nowRangeProvider: ((String) -> String)? = null
+        ): String {
+            if (firstMs <= 0L) return if (isActive) nowLabel else readyLabel
             val zone = ZoneId.systemDefault()
             val startStr = timeFormatter.format(Instant.ofEpochMilli(firstMs).atZone(zone))
             return if (isActive) {
-                "$startStr - Now"
+                nowRangeProvider?.invoke(startStr) ?: "$startStr - $nowLabel"
             } else if (lastMs > 0L) {
                 val endStr = timeFormatter.format(Instant.ofEpochMilli(lastMs).atZone(zone))
                 "$startStr - $endStr"

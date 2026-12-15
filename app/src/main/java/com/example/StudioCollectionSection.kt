@@ -745,7 +745,7 @@ fun applyArtworkToBubble(context: Context, artwork: ArtworkEntry, isServiceRunni
     try {
         val srcFile = File(artwork.filePath)
         if (!srcFile.exists()) {
-            Toast.makeText(context, "Artwork file not found", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.artwork_file_not_found), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -763,7 +763,7 @@ fun applyArtworkToBubble(context: Context, artwork: ArtworkEntry, isServiceRunni
         }
     } catch (e: Exception) {
         e.printStackTrace()
-        Toast.makeText(context, "Failed to apply bubble icon", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.failed_apply_bubble), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -813,7 +813,7 @@ fun shareArtworkImage(context: Context, artwork: ArtworkEntry) {
     try {
         val imageFile = File(artwork.filePath)
         if (!imageFile.exists()) {
-            Toast.makeText(context, "File does not exist", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.file_does_not_exist), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -827,12 +827,12 @@ fun shareArtworkImage(context: Context, artwork: ArtworkEntry) {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, artwork.title)
-            putExtra(Intent.EXTRA_TEXT, "Created with Orbit Launcher • ${artwork.title}")
+            putExtra(Intent.EXTRA_TEXT, context.getString(R.string.share_artwork_text_fmt, artwork.title))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share_artwork)))
     } catch (e: Exception) {
         e.printStackTrace()
-        Toast.makeText(context, "Failed to share image: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.share_image_failed_fmt, e.message ?: ""), Toast.LENGTH_SHORT).show()
     }
 }

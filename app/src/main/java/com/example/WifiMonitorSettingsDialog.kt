@@ -304,7 +304,7 @@ fun WifiMonitorSettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Day $billingCycleDay",
+                            text = stringResource(id = R.string.billing_cycle_day_fmt, billingCycleDay),
                             color = telemetryCyan,
                             style = OrbitNumericStyles.metricReadout,
                             fontSize = 14.sp
@@ -328,7 +328,7 @@ fun WifiMonitorSettingsDialog(
                         ) {
                             Icon(
                                 Icons.Default.Remove,
-                                contentDescription = "Decrease",
+                                contentDescription = stringResource(id = R.string.cd_decrease),
                                 tint = if (billingCycleDay > 1) telemetryCyan else inkDim.copy(alpha = 0.35f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -354,7 +354,7 @@ fun WifiMonitorSettingsDialog(
                         ) {
                             Icon(
                                 Icons.Default.Add,
-                                contentDescription = "Increase",
+                                contentDescription = stringResource(id = R.string.cd_increase),
                                 tint = if (billingCycleDay < 31) telemetryCyan else inkDim.copy(alpha = 0.35f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -474,7 +474,7 @@ fun WifiMonitorSettingsDialog(
                                 fontSize = 14.sp
                             )
                             Text(
-                                text = "MegaBytes",
+                                text = stringResource(id = R.string.unit_megabytes_full),
                                 color = inkDim,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp
@@ -508,7 +508,7 @@ fun WifiMonitorSettingsDialog(
                                 fontSize = 14.sp
                             )
                             Text(
-                                text = "Megabits",
+                                text = stringResource(id = R.string.unit_megabits_full),
                                 color = inkDim,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp
@@ -566,7 +566,7 @@ fun WifiMonitorSettingsDialog(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "ms",
+                            text = stringResource(id = R.string.unit_ms),
                             color = inkDim,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -679,7 +679,11 @@ fun WifiMonitorSettingsDialog(
                         WifiMonitorPreferences.setAdaptiveRefreshEnabled(context, isAdaptiveEnabled)
                         WifiMonitorPreferences.setSpeedUnitBits(context, isSpeedUnitBits)
                         onConfigChanged()
-                        Toast.makeText(context, "Wi-Fi Monitor settings updated!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.wifi_settings_updated_toast),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onDismiss()
                     },
                     modifier = Modifier

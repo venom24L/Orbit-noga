@@ -218,7 +218,7 @@ fun LauncherTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
-                        contentDescription = "Alert",
+                        contentDescription = stringResource(id = R.string.cd_alert),
                         tint = ext.statusDanger,
                         modifier = Modifier.size(16.dp)
                     )
@@ -333,7 +333,7 @@ fun LauncherTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
+                            contentDescription = stringResource(id = R.string.cd_search),
                             tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
@@ -363,7 +363,7 @@ fun LauncherTabContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = stringResource(id = R.string.cd_clear_search),
                                     tint = ext.inkSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -703,7 +703,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DocumentScanner,
-                            contentDescription = "Screen Scan",
+                            contentDescription = stringResource(id = R.string.cd_screen_scan),
                             tint = accentColor,
                             modifier = Modifier.size(18.dp)
                         )
@@ -887,14 +887,14 @@ fun VaultTabContent(
                                 } else if (!isModelDownloaded) {
                                     Icon(
                                         imageVector = Icons.Default.Download,
-                                        contentDescription = "Download OCR Model",
+                                        contentDescription = stringResource(id = R.string.cd_download_ocr_model),
                                         tint = accentColor,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.DocumentScanner,
-                                        contentDescription = "Trigger Screen Scan",
+                                        contentDescription = stringResource(id = R.string.cd_trigger_screen_scan),
                                         tint = accentColor,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -916,7 +916,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Info,
-                            contentDescription = "Info Icon",
+                            contentDescription = stringResource(id = R.string.cd_info_icon),
                             tint = accentColor,
                             modifier = Modifier.size(14.dp)
                         )
@@ -1011,7 +1011,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = if (isCreatingFolder) Icons.Default.Close else Icons.Default.CreateNewFolder,
-                            contentDescription = "New Folder",
+                            contentDescription = stringResource(id = R.string.cd_new_folder),
                             tint = accentColor,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1076,7 +1076,7 @@ fun VaultTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Create Folder",
+                                contentDescription = stringResource(id = R.string.cd_create_folder),
                                 tint = if (newFolderName.isNotBlank()) cs.onPrimary else ext.inkMuted,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1101,7 +1101,7 @@ fun VaultTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(id = R.string.back),
                         tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1151,7 +1151,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Folder,
-                            contentDescription = "Folder",
+                            contentDescription = stringResource(id = R.string.cd_folder),
                             tint = accentColor,
                             modifier = Modifier.size(22.dp)
                         )
@@ -1168,7 +1168,7 @@ fun VaultTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete Folder",
+                                contentDescription = stringResource(id = R.string.cd_delete_folder),
                                 tint = ext.statusDanger,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1218,7 +1218,7 @@ fun VaultTabContent(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.CameraAlt,
-                                            contentDescription = "OCR badge icon",
+                                            contentDescription = stringResource(id = R.string.cd_ocr_badge),
                                             tint = accentColor,
                                             modifier = Modifier.size(11.dp)
                                         )
@@ -1264,7 +1264,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit Note",
+                            contentDescription = stringResource(id = R.string.cd_edit_note),
                             tint = accentColor,
                             modifier = Modifier.size(17.dp)
                         )
@@ -1273,7 +1273,10 @@ fun VaultTabContent(
                     IconButton(
                         onClick = {
                             val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clipData = android.content.ClipData.newPlainText("Vault Note", entry.content)
+                            val clipData = android.content.ClipData.newPlainText(
+                                context.getString(R.string.clip_label_vault_note),
+                                entry.content
+                            )
                             clipboardManager.setPrimaryClip(clipData)
                             Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         },
@@ -1281,7 +1284,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy entry",
+                            contentDescription = stringResource(id = R.string.cd_copy_entry),
                             tint = accentColor,
                             modifier = Modifier.size(17.dp)
                         )
@@ -1293,7 +1296,7 @@ fun VaultTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete entry",
+                            contentDescription = stringResource(id = R.string.cd_delete_entry),
                             tint = ext.statusDanger,
                             modifier = Modifier.size(17.dp)
                         )
@@ -1361,7 +1364,10 @@ fun CalculatorTabContent(
                 IconButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Calculator Result", resultText)
+                        val clip = android.content.ClipData.newPlainText(
+                            context.getString(R.string.clip_label_calc_result),
+                            resultText
+                        )
                         clipboard.setPrimaryClip(clip)
                         Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                     },
@@ -1369,7 +1375,7 @@ fun CalculatorTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "Copy Result",
+                        contentDescription = stringResource(id = R.string.cd_copy_result),
                         tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1520,7 +1526,7 @@ fun CalculatorTabContent(
                                     if (isBackspace) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Backspace",
+                                            contentDescription = stringResource(id = R.string.cd_backspace),
                                             tint = contentColor,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -1652,7 +1658,7 @@ fun SpeedDialTabContent(
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Add Link",
+                    contentDescription = stringResource(id = R.string.cd_add_link),
                     tint = if (canSaveLink) cs.onPrimary else ext.inkMuted
                 )
             }
@@ -1731,7 +1737,7 @@ fun SpeedDialTabContent(
                                 },
                                 onLongClick = {
                                     try {
-                                        Toast.makeText(context, "Opening in external browser...", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.opening_external_browser), Toast.LENGTH_SHORT).show()
                                         val uri = Uri.parse(formattedUrl)
                                         val customTabsIntent = CustomTabsIntent.Builder()
                                             .setShowTitle(true)
@@ -1811,7 +1817,7 @@ fun SpeedDialTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Delete",
+                                contentDescription = stringResource(id = R.string.cd_delete_entry),
                                 tint = ext.statusDanger,
                                 modifier = Modifier.size(13.dp)
                             )

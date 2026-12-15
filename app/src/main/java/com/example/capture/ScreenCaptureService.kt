@@ -138,11 +138,11 @@ class ScreenCaptureService : Service() {
                 delay(CAPTURE_SETTLE_DELAY_MS)
                 val bitmap = ScreenCaptureManager.captureRegion(this@ScreenCaptureService, region)
                 if (bitmap == null) {
-                    val details = ScreenCaptureManager.lastError ?: "Unable to take screenshot"
+                    val details = ScreenCaptureManager.lastError ?: getString(R.string.unable_take_screenshot)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@ScreenCaptureService,
-                            "Capture failed: $details",
+                            getString(R.string.capture_failed_format, details),
                             Toast.LENGTH_LONG
                         ).show()
                         notifyLauncherBubble(FloatingLauncherService.ACTION_SHOW_BUBBLE)
@@ -173,16 +173,16 @@ class ScreenCaptureService : Service() {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@ScreenCaptureService,
-                            "Saved to Vault: ${recognizedText.take(30)}...",
+                            getString(R.string.saved_to_vault_short, recognizedText.take(30)),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
                 } else {
                     withContext(Dispatchers.Main) {
                         val msg = if (errorText != null) {
-                            "OCR failed: $errorText"
+                            getString(R.string.ocr_failed_format, errorText)
                         } else {
-                            "OCR: No text found in selected region"
+                            getString(R.string.ocr_no_text)
                         }
                         Toast.makeText(this@ScreenCaptureService, msg, Toast.LENGTH_LONG).show()
                     }
@@ -248,10 +248,10 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val captureChannel = NotificationChannel(
                 CAPTURE_CHANNEL_ID,
-                "Orbit Screen Capture",
+                getString(R.string.notif_channel_screen_capture_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Shown briefly while Orbit is reading text from your screen."
+                description = getString(R.string.notif_channel_screen_capture_desc)
             }
             manager.createNotificationChannel(captureChannel)
         }

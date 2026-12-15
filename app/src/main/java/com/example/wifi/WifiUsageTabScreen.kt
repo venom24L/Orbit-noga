@@ -169,7 +169,7 @@ fun WifiUsageTabScreen(
     // "Forgot to switch?" session move prompt when activating another network with recent session bytes
     pendingSwitchTarget?.let { targetName ->
         val sourceName = if (uiState.currentSessionNetwork == WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL) {
-            "Unassigned Wi-Fi"
+            stringResource(id = R.string.monthly_network_unassigned)
         } else {
             uiState.currentSessionNetwork
         }
@@ -192,7 +192,7 @@ fun WifiUsageTabScreen(
                         id = R.string.wifi_switch_dialog_desc,
                         uiState.currentSessionFormatted,
                         sourceName,
-                        uiState.currentSessionStartTime.ifBlank { "earlier" }
+                        uiState.currentSessionStartTime.ifBlank { stringResource(id = R.string.wifi_session_earlier) }
                     ),
                     style = MaterialTheme.typography.bodyMedium
                 )

@@ -312,7 +312,7 @@ fun FloatingWebViewContent(
                     }
                     context.startActivity(fallbackIntent)
                 } catch (ex: Exception) {
-                    Toast.makeText(context, "No browser found to open link.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.no_browser_found), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -357,7 +357,7 @@ fun FloatingWebViewContent(
         ) {
             Icon(
                 imageVector = Icons.Default.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(id = R.string.cd_search),
                 tint = accentColor,
                 modifier = Modifier.size(16.dp)
             )
@@ -389,7 +389,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Clear",
+                        contentDescription = stringResource(id = R.string.cd_clear),
                         tint = ext.inkSecondary,
                         modifier = Modifier.size(15.dp)
                     )
@@ -492,7 +492,7 @@ fun FloatingWebViewContent(
                                         pendingDownloadPrompt = PendingDownloadPrompt(
                                             filename = resolvedName,
                                             mimeType = effectiveMime,
-                                            originUrl = if (dataUrl.startsWith("data:image")) dataUrl else "Generated Content",
+                                            originUrl = if (dataUrl.startsWith("data:image")) dataUrl else ctx.getString(R.string.generated_content_label),
                                             onConfirm = {
                                                 saveDataUrlToDownloads(ctx, dataUrl, effectiveMime, resolvedName)
                                             }
@@ -566,7 +566,7 @@ fun FloatingWebViewContent(
                                         for (i in 0 until arr.length()) {
                                             val o = arr.getJSONObject(i)
                                             val u = o.getString("url")
-                                            val t = o.optString("title", "AI Media ${i + 1}")
+                                            val t = o.optString("title", ctx.getString(R.string.ai_media_item_fmt, i + 1))
                                             val w = o.optInt("width", 0)
                                             val h = o.optInt("height", 0)
                                             list.add(DetectedMediaItem(url = u, title = t, width = w, height = h))
@@ -574,7 +574,7 @@ fun FloatingWebViewContent(
                                         if (list.isNotEmpty()) {
                                             detectedMediaList = list
                                         } else {
-                                            Toast.makeText(ctx, "No generated media found on this page", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, ctx.getString(R.string.no_media_found), Toast.LENGTH_SHORT).show()
                                         }
                                     } catch (e: Exception) {
                                         e.printStackTrace()
@@ -1107,7 +1107,7 @@ fun FloatingWebViewContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.WifiOff,
-                                contentDescription = "Offline",
+                                contentDescription = stringResource(id = R.string.cd_offline),
                                 tint = ext.statusDanger,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -1120,7 +1120,7 @@ fun FloatingWebViewContent(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = errorMessage ?: "Unable to load page.",
+                            text = errorMessage ?: stringResource(id = R.string.browser_unable_load_page),
                             color = ext.inkSecondary,
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
@@ -1233,7 +1233,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(id = R.string.back),
                         tint = if (canGoBack) cs.onSurface else ext.inkMuted.copy(alpha = 0.4f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -1247,7 +1247,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Forward",
+                        contentDescription = stringResource(id = R.string.cd_forward),
                         tint = if (canGoForward) cs.onSurface else ext.inkMuted.copy(alpha = 0.4f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -1262,7 +1262,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                        contentDescription = if (isLoading) "Stop" else "Refresh",
+                        contentDescription = if (isLoading) stringResource(id = R.string.cd_stop) else stringResource(id = R.string.cd_refresh),
                         tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1283,9 +1283,9 @@ fun FloatingWebViewContent(
                     .background(ext.card)
                     .clickable {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("URL", standingOnUrl)
+                        val clip = android.content.ClipData.newPlainText(context.getString(R.string.clip_label_url), standingOnUrl)
                         clipboard?.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied: $standingOnUrl", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_url_fmt, standingOnUrl), Toast.LENGTH_SHORT).show()
                     }
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1366,7 +1366,7 @@ fun FloatingWebViewContent(
                                     showEngineMenu = false
                                     SearchEnginePreferences.setSelectedEngine(context, engine.id)
                                     navigateTo(engine.homeUrl)
-                                    Toast.makeText(context, "Engine: ${engine.name}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.engine_selected_fmt, engine.name), Toast.LENGTH_SHORT).show()
                                 }
                             )
                         }
@@ -1386,7 +1386,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = if (isDesktopMode) Icons.Default.DesktopWindows else Icons.Default.PhoneAndroid,
-                        contentDescription = "Toggle Desktop Mode",
+                        contentDescription = stringResource(id = R.string.cd_toggle_desktop_mode),
                         tint = if (isDesktopMode) accentColor else ext.inkSecondary,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1399,7 +1399,7 @@ fun FloatingWebViewContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Open in Default Browser",
+                        contentDescription = stringResource(id = R.string.browser_open_external),
                         tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1440,7 +1440,7 @@ fun FloatingWebViewContent(
                     }
                     context.startActivity(intent)
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Downloads saved in Downloads folder", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.downloads_saved_desc), Toast.LENGTH_SHORT).show()
                 }
             },
             onDismiss = { detectedMediaList = null }
@@ -2571,7 +2571,7 @@ fun downloadHttpUrlUniversal(
     val initialName = resolveDownloadFilename(url, contentDisposition, mimeType, suggestedFilename)
 
     android.os.Handler(android.os.Looper.getMainLooper()).post {
-        Toast.makeText(context.applicationContext, "Downloading $initialName...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context.applicationContext, context.getString(R.string.downloading_format, initialName), Toast.LENGTH_SHORT).show()
     }
 
     kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
@@ -2616,7 +2616,11 @@ fun downloadHttpUrlUniversal(
                         val isImage = respMime?.startsWith("image/") == true ||
                             finalName.endsWith(".png", true) || finalName.endsWith(".jpg", true) ||
                             finalName.endsWith(".jpeg", true) || finalName.endsWith(".webp", true)
-                        val message = if (isImage) "Saved $finalName to Gallery" else "Saved $finalName to Downloads"
+                        val message = if (isImage) {
+                            context.getString(R.string.saved_to_gallery_fmt, finalName)
+                        } else {
+                            context.getString(R.string.saved_to_downloads_fmt, finalName)
+                        }
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
                         }
@@ -2652,22 +2656,22 @@ fun fallbackSystemDownload(
                 if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
             } catch (e: Exception) {}
             setTitle(filename)
-            setDescription("Downloading via Orbit")
+            setDescription(context.getString(R.string.downloading_via_orbit))
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
         }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
         dm?.enqueue(request)
-        Toast.makeText(context.applicationContext, "Starting system download: $filename", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context.applicationContext, context.getString(R.string.starting_download_format, filename), Toast.LENGTH_SHORT).show()
     } catch (e: Exception) {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            Toast.makeText(context.applicationContext, "Opening download...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context.applicationContext, context.getString(R.string.opening_download), Toast.LENGTH_SHORT).show()
         } catch (ex: Exception) {
-            Toast.makeText(context.applicationContext, "Download failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context.applicationContext, context.getString(R.string.download_failed_format, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -2732,10 +2736,10 @@ fun downloadFileUniversal(
         val showFallbackDialog = Runnable {
             try {
                 android.app.AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Download file?")
-                    .setMessage("Do you want to download:\n$resolvedName")
+                    .setTitle(context.getString(R.string.download_file_confirm))
+                    .setMessage(context.getString(R.string.download_confirm_msg_fmt, resolvedName))
                     .setIcon(android.R.drawable.stat_sys_download)
-                    .setPositiveButton("Download") { _, _ ->
+                    .setPositiveButton(context.getString(R.string.download_label)) { _, _ ->
                         downloadFileUniversal(
                             context = context,
                             url = url,
@@ -2748,7 +2752,7 @@ fun downloadFileUniversal(
                             skipConfirmation = true
                         )
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(context.getString(R.string.cancel), null)
                     .show()
             } catch (e: Exception) {
                 downloadFileUniversal(
@@ -2781,11 +2785,11 @@ fun downloadFileUniversal(
     if (url.startsWith("blob:")) {
         if (webView != null) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                Toast.makeText(context.applicationContext, "Extracting file...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context.applicationContext, context.getString(R.string.extracting_file), Toast.LENGTH_SHORT).show()
             }
             downloadBlob(webView, url, resolvedName)
         } else {
-            Toast.makeText(context.applicationContext, "Cannot extract blob: WebView unavailable", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context.applicationContext, context.getString(R.string.extract_blob_unavailable), Toast.LENGTH_SHORT).show()
         }
         return
     }
@@ -2809,7 +2813,7 @@ fun downloadFileUniversal(
         }
         context.startActivity(intent)
     } catch (e: Exception) {
-        Toast.makeText(context.applicationContext, "Cannot handle URL: $url", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context.applicationContext, context.getString(R.string.cannot_handle_url, url), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -2918,14 +2922,18 @@ fun saveDataUrlToDownloads(
                 val isImage = effectiveMime.startsWith("image/") ||
                     filename.endsWith(".png", true) || filename.endsWith(".jpg", true) ||
                     filename.endsWith(".jpeg", true) || filename.endsWith(".webp", true)
-                val msg = if (isImage) "Saved to Gallery" else "Saved $filename to Downloads"
+                val msg = if (isImage) {
+                    context.getString(R.string.saved_to_gallery_fmt, filename)
+                } else {
+                    context.getString(R.string.saved_to_downloads_fmt, filename)
+                }
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context.applicationContext, msg, Toast.LENGTH_LONG).show()
                 }
             }
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
-                Toast.makeText(context.applicationContext, "Save error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context.applicationContext, context.getString(R.string.save_error_format, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -2949,11 +2957,11 @@ fun shareImage(context: Context, bytes: ByteArray, mimeType: String?, filename: 
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "Share Picture").apply {
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.browser_share_image)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
     } catch (e: Exception) {
-        Toast.makeText(context, "Share failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.share_image_failed_fmt, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
     }
 }
 

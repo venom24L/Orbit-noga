@@ -163,10 +163,20 @@ object AppNetworkUsageRepository {
                 AppUsageTransportFilter.ALL -> {
                     val parts = mutableListOf<String>()
                     if (item.wifiBytes > 0L) {
-                        parts.add("Wi-Fi ${WifiUsageViewModel.formatBytesMbGb(item.wifiBytes)}")
+                        parts.add(
+                            context.getString(
+                                R.string.wifi_app_breakdown_wifi_fmt,
+                                WifiUsageViewModel.formatBytesMbGb(item.wifiBytes)
+                            )
+                        )
                     }
                     if (item.mobileBytes > 0L) {
-                        parts.add("Mobile ${WifiUsageViewModel.formatBytesMbGb(item.mobileBytes)}")
+                        parts.add(
+                            context.getString(
+                                R.string.wifi_app_breakdown_mobile_fmt,
+                                WifiUsageViewModel.formatBytesMbGb(item.mobileBytes)
+                            )
+                        )
                     }
                     parts.joinToString(" · ").ifBlank { WifiUsageViewModel.formatBytesMbGb(selectedBytes) }
                 }
@@ -397,8 +407,8 @@ object AppNetworkUsageRepository {
             return context.getString(R.string.wifi_app_system_uid, uid)
         }
         return when {
-            nameForUid.contains("google.uid.shared") -> "Google Services"
-            nameForUid.contains("media") -> "Media & Downloads"
+            nameForUid.contains("google.uid.shared") -> context.getString(R.string.uid_label_google_services)
+            nameForUid.contains("media") -> context.getString(R.string.uid_label_media_downloads)
             nameForUid.startsWith("shared:") -> nameForUid.removePrefix("shared:").substringBefore(":")
             else -> nameForUid.substringBefore(":")
         }

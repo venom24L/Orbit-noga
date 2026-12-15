@@ -333,7 +333,7 @@ fun WifiMonthlyTrackerDialog(
                                     )
                                 }
                                 Text(
-                                    "Day $billingCycleStartDay",
+                                    stringResource(id = R.string.billing_cycle_day_fmt, billingCycleStartDay),
                                     color = inkDim,
                                     style = OrbitNumericStyles.metricCompact,
                                     fontSize = 11.sp
@@ -388,7 +388,7 @@ fun WifiMonthlyTrackerDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Previous Month",
+                                contentDescription = stringResource(id = R.string.monthly_prev_month_cd),
                                 tint = telemetryCyan,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -437,7 +437,7 @@ fun WifiMonthlyTrackerDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Next Month",
+                                contentDescription = stringResource(id = R.string.monthly_next_month_cd),
                                 tint = if (!isCurrentMonth) telemetryCyan else inkDim.copy(alpha = 0.3f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -888,7 +888,7 @@ fun WifiMonthlyTrackerDialog(
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                         Text(
-                                            text = "${s.days.size} d",
+                                            text = stringResource(id = R.string.monthly_days_count_fmt, s.days.size),
                                             color = inkDim,
                                             style = OrbitNumericStyles.metricCompact
                                         )

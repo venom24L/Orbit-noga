@@ -471,11 +471,11 @@ class FloatingLauncherService : Service() {
 
                 if (bitmap == null) {
                     Log.e(TAG, "ScreenCaptureManager.captureRegion returned null; OCR aborted")
-                    val details = ScreenCaptureManager.lastError ?: "Unable to take screenshot"
+                    val details = ScreenCaptureManager.lastError ?: getString(R.string.unable_take_screenshot)
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(
                             this@FloatingLauncherService,
-                            "Capture failed: $details",
+                            getString(R.string.capture_failed_format, details),
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                         restoreBubbleAndSpecialUseForeground()
@@ -511,7 +511,7 @@ class FloatingLauncherService : Service() {
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(
                             this@FloatingLauncherService,
-                            "Saved to Vault: ${recognizedText.take(30)}...",
+                            getString(R.string.saved_to_vault_short, recognizedText.take(30)),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -519,9 +519,9 @@ class FloatingLauncherService : Service() {
                     Log.w(TAG, "OCR produced empty text; nothing saved to Vault")
                     withContext(Dispatchers.Main) {
                         val msg = if (errorText != null) {
-                            "OCR failed: $errorText"
+                            getString(R.string.ocr_failed_format, errorText)
                         } else {
-                            "OCR: No text found in selected region"
+                            getString(R.string.ocr_no_text)
                         }
                         android.widget.Toast.makeText(
                             this@FloatingLauncherService,
@@ -824,7 +824,7 @@ private class BubbleBackgroundDrawable(
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(
                         this@FloatingLauncherService,
-                        "Unable to display overlay. Please check 'Display over other apps' permission.",
+                        getString(R.string.display_overlay_perm_required),
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
@@ -1165,10 +1165,10 @@ private class BubbleBackgroundDrawable(
             // Channel 1: persistent bubble service
             val bubbleChannel = NotificationChannel(
                 CHANNEL_ID,
-                "Orbit Service Notifications",
+                getString(R.string.notif_channel_orbit_service_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps the floating quick launch bubble active over other apps."
+                description = getString(R.string.notif_channel_orbit_service_desc)
             }
             manager.createNotificationChannel(bubbleChannel)
 
@@ -1176,10 +1176,10 @@ private class BubbleBackgroundDrawable(
             // user is reliably informed whenever OCR is reading their screen).
             val captureChannel = NotificationChannel(
                 CAPTURE_CHANNEL_ID,
-                "Orbit Screen Capture",
+                getString(R.string.notif_channel_screen_capture_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Shown briefly while Orbit is reading text from your screen."
+                description = getString(R.string.notif_channel_screen_capture_desc)
             }
             manager.createNotificationChannel(captureChannel)
         }

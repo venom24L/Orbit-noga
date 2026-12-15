@@ -255,7 +255,7 @@ fun OverlayScreen(onDismiss: () -> Unit) {
         } else {
             Toast.makeText(
                 context,
-                "Screen capture permission denied.",
+                context.getString(R.string.screen_capture_permission_denied),
                 Toast.LENGTH_SHORT
             ).show()
             isScanOverlayVisible = false
@@ -633,8 +633,9 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                             val displayEntries = remember(filteredVaultEntries, currentFolderId) {
                                 filteredVaultEntries.filter { it.folderId == currentFolderId }
                             }
-                            val currentFolderName = remember(savedVaultFolders, currentFolderId) {
-                                savedVaultFolders.find { it.id == currentFolderId }?.name ?: "Root"
+                            val rootName = stringResource(id = R.string.vault_root_name)
+                            val currentFolderName = remember(savedVaultFolders, currentFolderId, rootName) {
+                                savedVaultFolders.find { it.id == currentFolderId }?.name ?: rootName
                             }
 
                             VaultTabContent(
@@ -1001,7 +1002,7 @@ fun AppGridItem(
         ) {
             Icon(
                 imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.Star,
-                contentDescription = "Favorite",
+                contentDescription = stringResource(id = R.string.cd_favorite),
                 tint = if (isFavorite) ext.favoriteGold else ext.inkMuted,
                 modifier = Modifier.size(14.dp)
             )

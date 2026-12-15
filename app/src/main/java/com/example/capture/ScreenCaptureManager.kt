@@ -20,6 +20,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import android.view.WindowManager
+import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -148,7 +149,7 @@ object ScreenCaptureManager {
             ?: run {
                 val err = "captureRegion called but no MediaProjection is active; call createProjection first"
                 Log.e(TAG, err)
-                lastError = "No active screen capture session. Please try again."
+                lastError = context.getString(R.string.capture_err_no_session)
                 return@withContext null
             }
 
@@ -171,7 +172,7 @@ object ScreenCaptureManager {
         if (clamped.width() < 2 || clamped.height() < 2) {
             val err = "Capture region too small after clamping: $clamped"
             Log.e(TAG, err)
-            lastError = "Selection area is too small. Please select a larger region."
+            lastError = context.getString(R.string.capture_err_too_small)
             return@withContext null
         }
 
@@ -179,7 +180,7 @@ object ScreenCaptureManager {
         val handler = callbackHandler ?: run {
             val err = "callbackHandler is null; cannot set up ImageReader"
             Log.e(TAG, err)
-            lastError = "System internal error: Callback handler is null"
+            lastError = context.getString(R.string.capture_err_internal_handler)
             return@withContext null
         }
 
@@ -227,7 +228,7 @@ object ScreenCaptureManager {
             if (capturedImage == null) {
                 val err = "Timed out waiting for first VirtualDisplay frame"
                 Log.e(TAG, err)
-                lastError = "Timeout waiting for screenshot frame. Please scroll slightly and try again."
+                lastError = context.getString(R.string.capture_err_timeout)
                 return@withContext null
             }
 
@@ -254,7 +255,7 @@ object ScreenCaptureManager {
             cropped
         } catch (t: Throwable) {
             Log.e(TAG, "captureRegion failed", t)
-            lastError = "Capture error: ${t.localizedMessage ?: t.toString()}"
+            lastError = context.getString(R.string.capture_err_generic_fmt, t.localizedMessage ?: t.toString())
             null
         } finally {
             try { capturedImage?.close() } catch (_: Throwable) {}

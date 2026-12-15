@@ -366,34 +366,18 @@ fun MainScreen(
     var isLiveTourActive by remember { mutableStateOf(!ThemePreferences.isLiveTourCompleted(context)) }
     var currentTourStep by remember { mutableStateOf(TourStep.ACTIVATE_ORBIT) }
 
-    fun handleTourStepChange(newStep: TourStep) {
-        currentTourStep = newStep
-        when (newStep) {
-            TourStep.ACTIVATE_ORBIT,
-            TourStep.ORBIT_OVERLAY_TOOLS -> {
-                selectedTab = MainTab.ORBIT
-            }
-            TourStep.STUDIO_CUSTOMIZATION,
-            TourStep.PIN_SYSTEM_SHORTCUTS -> {
-                selectedTab = MainTab.STUDIO
-            }
-            TourStep.WIFI_AND_APP_USAGE -> {
-                selectedTab = MainTab.WIFI
-            }
-        }
-    }
-
-    fun dismissLiveTour() {
-        isLiveTourActive = false
-        ThemePreferences.setLiveTourCompleted(context, true)
-    }
-
     // Collect permissions state dynamically
     val isOverlayGranted by isOverlayGrantedFlow.collectAsState()
     val isUsageGranted by isUsageGrantedFlow.collectAsState()
     val isNotificationGranted by isNotificationGrantedFlow.collectAsState()
 
-    var currentUsername by remember { mutableStateOf(ThemePreferences.getUsername(context).ifBlank { "User" }) }
+    var currentUsername by remember {
+        mutableStateOf(
+            ThemePreferences.getUsername(context).ifBlank {
+                context.getString(R.string.default_user_fallback)
+            }
+        )
+    }
     var orbitHeaderPictureVersion by remember { mutableIntStateOf(0) }
     var orbitHeaderPictureSizeDp by remember { mutableIntStateOf(ThemePreferences.getOrbitHeaderPictureSizeDp(context)) }
     var orbitAvatarRingColorId by remember { mutableStateOf(ThemePreferences.getOrbitAvatarRingColorId(context)) }
@@ -405,6 +389,45 @@ fun MainScreen(
     var openShortcutDirectly by remember {
         mutableStateOf(activity?.intent?.getBooleanExtra(ShortcutNotificationManager.EXTRA_OPEN_SHORTCUT_CONFIG, false) == true)
     }
+
+    fun handleTourStepChange(newStep: TourStep) {
+        currentTourStep = newStep
+        when (newStep) {
+            TourStep.ACTIVATE_ORBIT,
+            TourStep.HOME_RAM_AND_TELEMETRY,
+            TourStep.ORBIT_OVERLAY_TOOLS -> {
+                selectedTab = MainTab.ORBIT
+            }
+            TourStep.TOOLS_TOGGLES -> {
+                selectedTab = MainTab.TOOLS
+            }
+            TourStep.STUDIO_BUBBLE_AND_COLLECTION -> {
+                openShortcutDirectly = false
+                selectedTab = MainTab.STUDIO
+            }
+            TourStep.STUDIO_PROFILE_AND_COLORS -> {
+                openShortcutDirectly = false
+                openStudioPhotoSignal++
+                selectedTab = MainTab.STUDIO
+            }
+            TourStep.PIN_SYSTEM_SHORTCUTS -> {
+                openShortcutDirectly = true
+                selectedTab = MainTab.STUDIO
+            }
+            TourStep.WIFI_MONTHLY_AND_APPS -> {
+                selectedTab = MainTab.WIFI
+            }
+            TourStep.SETUP_AND_PREFERENCES -> {
+                selectedTab = MainTab.SETTINGS
+            }
+        }
+    }
+
+    fun dismissLiveTour() {
+        isLiveTourActive = false
+        ThemePreferences.setLiveTourCompleted(context, true)
+    }
+
     LaunchedEffect(Unit) {
         val appNotFoundPkg = activity?.intent?.getStringExtra(ShortcutNotificationManager.EXTRA_SHORTCUT_APP_NOT_FOUND)
         if (!appNotFoundPkg.isNullOrBlank()) {
@@ -664,7 +687,7 @@ enum class MainTab(val titleResId: Int, val icon: androidx.compose.ui.graphics.v
 fun OrbitTabContent(
     context: Context,
     accentColor: Color,
-    username: String = ThemePreferences.getUsername(context).ifBlank { "User" },
+    username: String = ThemePreferences.getUsername(context).ifBlank { context.getString(R.string.default_user_fallback) },
     isServiceRunning: Boolean,
     isServiceRunnable: Boolean,
     orbitHeaderPictureVersion: Int = 0,
@@ -1432,7 +1455,7 @@ fun SystemPerformanceRamCard(
                                         modifier = Modifier.padding(bottom = 2.dp)
                                     )
                                     Text(
-                                        text = "/ ${"%.1f".format(totalGb)} GB",
+                                        text = stringResource(id = R.string.unit_gb_fmt, totalGb),
                                         style = OrbitNumericStyles.metricCompact,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(bottom = 2.dp)
@@ -1853,7 +1876,11 @@ fun RealTimeStatsCard(context: Context, accentColor: Color) {
                     ) {
                         val timeMinutes = app.usageTimeMs / (1000 * 60)
                         Text(
-                            text = if (timeMinutes > 0) "${timeMinutes}m used" else "Recently active",
+                            text = if (timeMinutes > 0) {
+                                stringResource(id = R.string.minutes_used_short_fmt, timeMinutes)
+                            } else {
+                                stringResource(id = R.string.recently_active)
+                            },
                             style = OrbitNumericStyles.metricCompact,
                             color = primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -2487,7 +2514,7 @@ fun CreativeDrawingCanvasSection(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Undo,
-                            contentDescription = "Undo",
+                            contentDescription = stringResource(id = R.string.undo),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
                         )
@@ -2502,7 +2529,7 @@ fun CreativeDrawingCanvasSection(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Clear",
+                            contentDescription = stringResource(id = R.string.clear),
                             tint = ext.statusDanger,
                             modifier = Modifier.size(18.dp)
                         )
@@ -2694,7 +2721,7 @@ fun CreativeDrawingCanvasSection(
                             coroutineScope.launch(Dispatchers.IO) {
                                 repository.insertArtwork(
                                     ArtworkEntry(
-                                        title = "Canvas Art #${timestamp % 10000}",
+                                        title = context.getString(R.string.canvas_art_title_fmt, timestamp % 10000),
                                         filePath = artworkFile.absolutePath,
                                         type = "CANVAS"
                                     )
@@ -2749,7 +2776,7 @@ fun CreativeDrawingCanvasSection(
                             coroutineScope.launch(Dispatchers.IO) {
                                 repository.insertArtwork(
                                     ArtworkEntry(
-                                        title = "Canvas Art #${timestamp % 10000}",
+                                        title = context.getString(R.string.canvas_art_title_fmt, timestamp % 10000),
                                         filePath = artworkFile.absolutePath,
                                         type = "CANVAS"
                                     )
@@ -2937,7 +2964,7 @@ fun StudioTabContent(
                     coroutineScope.launch(Dispatchers.IO) {
                         repository.insertArtwork(
                             ArtworkEntry(
-                                title = "Photo Crop #${timestamp % 10000}",
+                                title = context.getString(R.string.photo_crop_title_fmt, timestamp % 10000),
                                 filePath = artworkFile.absolutePath,
                                 type = "PHOTO_CROP"
                             )
@@ -3081,7 +3108,11 @@ fun StudioTabContent(
                         color = primary
                     )
                     Text(
-                        text = "${bubbleSize.toInt()} dp · ${(bubbleOpacity * 100).toInt()}%",
+                        text = stringResource(
+                            id = R.string.studio_preview_size_opacity_fmt,
+                            bubbleSize.toInt(),
+                            (bubbleOpacity * 100).toInt()
+                        ),
                         style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3140,7 +3171,7 @@ fun StudioTabContent(
                             if (selectedSymbol == "custom" && customBitmap != null) {
                                 Image(
                                     bitmap = customBitmap.asImageBitmap(),
-                                    contentDescription = "Custom Preview Icon",
+                                    contentDescription = stringResource(id = R.string.cd_custom_preview_icon),
                                     modifier = Modifier
                                         .fillMaxSize(0.72f)
                                         .clip(CircleShape)
@@ -3150,7 +3181,7 @@ fun StudioTabContent(
                                 val innerFilter = if (innerTintColor != 0L) ColorFilter.tint(Color(innerTintColor)) else null
                                 Image(
                                     painter = safePainterResource(id = ThemePreferences.getBubbleIconDrawableRes(selectedSymbol)),
-                                    contentDescription = "Preview Icon",
+                                    contentDescription = stringResource(id = R.string.cd_preview_icon),
                                     colorFilter = innerFilter,
                                     modifier = Modifier
                                         .fillMaxSize(0.65f)
@@ -3287,7 +3318,7 @@ fun StudioTabContent(
                                 if (thumbBitmap != null) {
                                     Image(
                                         bitmap = thumbBitmap.asImageBitmap(),
-                                        contentDescription = "Custom Image",
+                                        contentDescription = stringResource(id = R.string.cd_custom_image),
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
@@ -3295,7 +3326,7 @@ fun StudioTabContent(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Image,
-                                        contentDescription = "Custom Image",
+                                        contentDescription = stringResource(id = R.string.cd_custom_image),
                                         tint = primary,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -3435,7 +3466,7 @@ fun StudioTabContent(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${bubbleSize.toInt()} dp",
+                                text = stringResource(id = R.string.unit_dp_fmt, bubbleSize.toInt()),
                                 style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
                                 color = primary
                             )
@@ -3550,7 +3581,7 @@ fun StudioTabContent(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${borderStroke.toInt()} dp",
+                                text = stringResource(id = R.string.unit_dp_fmt, borderStroke.toInt()),
                                 style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
                                 color = primary
                             )
@@ -3633,7 +3664,7 @@ fun StudioTabContent(
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = Icons.Default.Check,
-                                                contentDescription = "Selected",
+                                                contentDescription = stringResource(id = R.string.cd_selected),
                                                 tint = adapted.onPrimary,
                                                 modifier = Modifier.size(20.dp)
                                             )
@@ -4094,7 +4125,7 @@ fun SettingsTabContent(
     isServiceRunning: Boolean = false,
     appearanceMode: String = ThemePreferences.APPEARANCE_SYSTEM,
     onAppearanceModeChanged: (String) -> Unit = {},
-    currentUsername: String = ThemePreferences.getUsername(context).ifBlank { "User" },
+    currentUsername: String = ThemePreferences.getUsername(context).ifBlank { context.getString(R.string.default_user_fallback) },
     onUsernameChanged: (String) -> Unit = {},
     onNavigateToStudio: () -> Unit = {},
     currentLanguage: String,
@@ -4785,7 +4816,7 @@ fun OnboardingScreen(
         ) {
             Image(
                 painter = safePainterResource(id = R.drawable.ic_orbit_neon),
-                contentDescription = "Logo",
+                contentDescription = stringResource(id = R.string.cd_logo),
                 modifier = Modifier
                     .size(88.dp)
                     .clip(CircleShape)
@@ -4835,7 +4866,7 @@ fun OnboardingScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Safe",
+                    contentDescription = stringResource(id = R.string.cd_privacy_badge),
                     tint = ext.statusSuccess,
                     modifier = Modifier.size(28.dp)
                 )
@@ -4907,7 +4938,7 @@ fun UsernameOnboardingScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "User Profile",
+                    contentDescription = stringResource(id = R.string.cd_user_profile),
                     tint = primary,
                     modifier = Modifier.size(46.dp)
                 )
@@ -4956,7 +4987,7 @@ fun UsernameOnboardingScreen(
                         }
                     },
                     label = { Text(stringResource(id = R.string.username_label)) },
-                    placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex") },
+                    placeholder = { Text(stringResource(id = R.string.username_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     isError = errorMessage != null,
@@ -5089,7 +5120,7 @@ fun ChangeUsernameDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit Username",
+                            contentDescription = stringResource(id = R.string.cd_edit_username),
                             tint = primary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -5121,7 +5152,7 @@ fun ChangeUsernameDialog(
                         }
                     },
                     label = { Text(stringResource(id = R.string.username_label)) },
-                    placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex") },
+                    placeholder = { Text(stringResource(id = R.string.username_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     isError = errorMessage != null,
@@ -5261,7 +5292,7 @@ fun SearchEngineDialog(
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Selected",
+                                contentDescription = stringResource(id = R.string.cd_selected),
                                 tint = primary,
                                 modifier = Modifier.size(20.dp)
                             )

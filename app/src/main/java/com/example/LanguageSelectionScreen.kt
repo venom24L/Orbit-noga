@@ -199,7 +199,7 @@ fun LanguageSelectionScreen(
                                     if (isSelected) {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
-                                            contentDescription = "Selected",
+                                            contentDescription = stringResource(id = R.string.cd_selected),
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(15.dp)
                                         )
