@@ -800,4 +800,17 @@
     <string name="studio_color_preview_sample_chip">ثانوي</string>
     <string name="studio_apply_custom_colors">تطبيق ألوان التطبيق</string>
     <string name="studio_custom_colors_applied">تم تطبيق ألوانك المخصصة!</string>
+
+    <string name="studio_profile_photo_header">الصورة الشخصية</string>
+    <string name="studio_profile_photo_title">الصورة الشخصية</string>
+    <string name="studio_profile_photo_pick">اختيار صورة</string>
+    <string name="studio_profile_photo_change">تغيير الصورة</string>
+    <string name="studio_profile_photo_remove">إزالة</string>
+    <string name="studio_profile_photo_ring_color">لون الحلقة</string>
+    <string name="ring_color_red">أحمر</string>
+    <string name="ring_color_white">أبيض</string>
+    <string name="ring_color_green">أخضر</string>
+    <string name="ring_color_amber">كهرماني</string>
+    <string name="ring_color_violet">بنفسجي</string>
+    <string name="ring_color_grey">رمادي</string>
 </resources>

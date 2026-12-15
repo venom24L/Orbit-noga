@@ -396,6 +396,41 @@ object ThemePreferences {
         }
     }
 
+    data class OrbitRingColorOption(
+        val id: String,
+        val colorHex: Long?,
+        val labelResId: Int
+    )
+
+    private const val KEY_ORBIT_AVATAR_RING_COLOR = "orbit_avatar_ring_color"
+    const val RING_COLOR_RED = "red"
+    const val RING_COLOR_WHITE = "white"
+    const val RING_COLOR_GREEN = "green"
+    const val RING_COLOR_AMBER = "amber"
+    const val RING_COLOR_VIOLET = "violet"
+    const val RING_COLOR_GREY = "grey"
+
+    val orbitAvatarRingColors = listOf(
+        OrbitRingColorOption(RING_COLOR_RED, 0xFFD8342FL, R.string.ring_color_red),
+        OrbitRingColorOption(RING_COLOR_WHITE, 0xFFFFFFFFL, R.string.ring_color_white),
+        OrbitRingColorOption(RING_COLOR_GREEN, 0xFF3FBF6AL, R.string.ring_color_green),
+        OrbitRingColorOption(RING_COLOR_AMBER, 0xFFE8A33DL, R.string.ring_color_amber),
+        OrbitRingColorOption(RING_COLOR_VIOLET, 0xFF8B5CF6L, R.string.ring_color_violet),
+        OrbitRingColorOption(RING_COLOR_GREY, null, R.string.ring_color_grey)
+    )
+
+    fun getOrbitAvatarRingColorId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_ORBIT_AVATAR_RING_COLOR, RING_COLOR_RED) ?: RING_COLOR_RED
+        return if (orbitAvatarRingColors.any { it.id == saved }) saved else RING_COLOR_RED
+    }
+
+    fun setOrbitAvatarRingColorId(context: Context, colorId: String) {
+        val validId = if (orbitAvatarRingColors.any { it.id == colorId }) colorId else RING_COLOR_RED
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_ORBIT_AVATAR_RING_COLOR, validId).apply()
+    }
+
     fun clearOrbitHeaderPicture(context: Context): Boolean {
         return try {
             val file = File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME)

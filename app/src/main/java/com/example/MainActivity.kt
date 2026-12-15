@@ -62,6 +62,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -394,6 +396,8 @@ fun MainScreen(
     var currentUsername by remember { mutableStateOf(ThemePreferences.getUsername(context).ifBlank { "User" }) }
     var orbitHeaderPictureVersion by remember { mutableIntStateOf(0) }
     var orbitHeaderPictureSizeDp by remember { mutableIntStateOf(ThemePreferences.getOrbitHeaderPictureSizeDp(context)) }
+    var orbitAvatarRingColorId by remember { mutableStateOf(ThemePreferences.getOrbitAvatarRingColorId(context)) }
+    var openStudioPhotoSignal by remember { mutableIntStateOf(0) }
 
     var isUsageSkipped by remember { mutableStateOf(ThemePreferences.isUsagePermissionSkipped(context)) }
 
@@ -535,8 +539,13 @@ fun MainScreen(
                     isServiceRunnable = isServiceRunnable,
                     orbitHeaderPictureVersion = orbitHeaderPictureVersion,
                     orbitHeaderPictureSizeDp = orbitHeaderPictureSizeDp,
-                    onOrbitHeaderPictureUpdated = { orbitHeaderPictureVersion++ },
+                    orbitAvatarRingColorId = orbitAvatarRingColorId,
                     onRequestOverlay = onRequestOverlay,
+                    onOpenStudioPhotoSection = {
+                        openShortcutDirectly = false
+                        openStudioPhotoSignal++
+                        selectedTab = MainTab.STUDIO
+                    },
                     onNavigateToStudio = { selectedTab = MainTab.STUDIO },
                     onNavigateToSettings = { selectedTab = MainTab.SETTINGS },
                     onToggleService = {
@@ -572,7 +581,20 @@ fun MainScreen(
                         }
                     },
                     isNotificationGranted = isNotificationGranted,
-                    initialStudioMode = if (openShortcutDirectly || (isLiveTourActive && currentTourStep == TourStep.PIN_SYSTEM_SHORTCUTS)) 3 else 0
+                    initialStudioMode = if (openShortcutDirectly || (isLiveTourActive && currentTourStep == TourStep.PIN_SYSTEM_SHORTCUTS)) 3 else 0,
+                    orbitHeaderPictureVersion = orbitHeaderPictureVersion,
+                    onOrbitHeaderPictureUpdated = { orbitHeaderPictureVersion++ },
+                    orbitHeaderPictureSizeDp = orbitHeaderPictureSizeDp,
+                    onOrbitHeaderPictureSizeChanged = { newSize ->
+                        orbitHeaderPictureSizeDp = newSize
+                        ThemePreferences.setOrbitHeaderPictureSizeDp(context, newSize)
+                    },
+                    orbitAvatarRingColorId = orbitAvatarRingColorId,
+                    onOrbitAvatarRingColorChanged = { newColorId ->
+                        orbitAvatarRingColorId = newColorId
+                        ThemePreferences.setOrbitAvatarRingColorId(context, newColorId)
+                    },
+                    openPhotoSectionSignal = openStudioPhotoSignal
                 )
                 MainTab.TOOLS -> ToolsTabContent(
                     context = context,
@@ -588,13 +610,6 @@ fun MainScreen(
                     onAppearanceModeChanged = onAppearanceModeChanged,
                     currentUsername = currentUsername,
                     onUsernameChanged = { newUsername -> currentUsername = newUsername },
-                    orbitHeaderPictureVersion = orbitHeaderPictureVersion,
-                    onOrbitHeaderPictureUpdated = { orbitHeaderPictureVersion++ },
-                    orbitHeaderPictureSizeDp = orbitHeaderPictureSizeDp,
-                    onOrbitHeaderPictureSizeChanged = { newSize ->
-                        orbitHeaderPictureSizeDp = newSize
-                        ThemePreferences.setOrbitHeaderPictureSizeDp(context, newSize)
-                    },
                     onNavigateToStudio = {
                         openShortcutDirectly = false
                         selectedTab = MainTab.STUDIO
@@ -654,16 +669,16 @@ fun OrbitTabContent(
     isServiceRunnable: Boolean,
     orbitHeaderPictureVersion: Int = 0,
     orbitHeaderPictureSizeDp: Int = ThemePreferences.getOrbitHeaderPictureSizeDp(context),
-    onOrbitHeaderPictureUpdated: () -> Unit = {},
+    orbitAvatarRingColorId: String = ThemePreferences.getOrbitAvatarRingColorId(context),
     onRequestOverlay: () -> Unit,
     onToggleService: () -> Unit,
+    onOpenStudioPhotoSection: () -> Unit = {},
     onNavigateToStudio: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {}
 ) {
     val bubbleSize by remember { mutableStateOf(ThemePreferences.getBubbleSize(context)) }
     val ext = OrbitTheme.colors
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
     val layoutDirection = LocalLayoutDirection.current
     val scrollState = rememberScrollState()
     val hasOverlayPermission = Settings.canDrawOverlays(context)
@@ -671,43 +686,9 @@ fun OrbitTabContent(
     val headerBitmap = remember(orbitHeaderPictureVersion) {
         ThemePreferences.loadOrbitHeaderBitmap(context)
     }
-
-    var pendingOrbitPictureUri by remember { mutableStateOf<Uri?>(null) }
-    val orbitPicturePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        uri?.let { pendingOrbitPictureUri = it }
-    }
-
-    if (pendingOrbitPictureUri != null) {
-        CircularCropDialog(
-            imageUri = pendingOrbitPictureUri!!,
-            context = context,
-            accentColor = primary,
-            isCircular = true,
-            dialogTitle = stringResource(id = R.string.crop_orbit_picture),
-            outputSize = 512,
-            onDismiss = { pendingOrbitPictureUri = null },
-            onCropped = { croppedBitmap ->
-                val saved = ThemePreferences.saveOrbitHeaderBitmap(context, croppedBitmap)
-                if (saved) {
-                    onOrbitHeaderPictureUpdated()
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.orbit_header_picture_saved),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.orbit_header_picture_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                pendingOrbitPictureUri = null
-            }
-        )
-    }
+    val ringOption = ThemePreferences.orbitAvatarRingColors.firstOrNull { it.id == orbitAvatarRingColorId }
+        ?: ThemePreferences.orbitAvatarRingColors.first()
+    val ringColor = ringOption.colorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
         modifier = Modifier
@@ -751,43 +732,34 @@ fun OrbitTabContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Customizable circular Orbit Picture Window on the left of "Hello, user"
+        // Greeting header: renders circular avatar with chosen ring & 3dp gap only when a photo is set
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val pictureSizeDp = orbitHeaderPictureSizeDp.coerceIn(
-                ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP,
-                ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP
-            )
-            val placeholderIconDp = (pictureSizeDp * 0.40f).roundToInt().coerceIn(18, 40)
-            Box(
-                modifier = Modifier
-                    .size(pictureSizeDp.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                            )
+            if (headerBitmap != null) {
+                val pictureSizeDp = orbitHeaderPictureSizeDp.coerceIn(
+                    ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP,
+                    ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP
+                )
+                val ringStrokeWidth = 2.dp
+                val ringGap = 3.dp
+                Box(
+                    modifier = Modifier
+                        .size(pictureSizeDp.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = ringStrokeWidth,
+                            color = ringColor,
+                            shape = CircleShape
                         )
-                    )
-                    .border(
-                        width = 1.5.dp,
-                        brush = Brush.linearGradient(listOf(primary, secondary)),
-                        shape = CircleShape
-                    )
-                    .clickable {
-                        orbitPicturePickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .testTag("orbit_header_picture_window"),
-                contentAlignment = Alignment.Center
-            ) {
-                if (headerBitmap != null) {
+                        .padding(ringStrokeWidth + ringGap)
+                        .clickable { onOpenStudioPhotoSection() }
+                        .testTag("orbit_header_picture_window"),
+                    contentAlignment = Alignment.Center
+                ) {
                     Image(
                         bitmap = headerBitmap.asImageBitmap(),
                         contentDescription = stringResource(id = R.string.orbit_header_picture_cd),
@@ -795,13 +767,6 @@ fun OrbitTabContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.AddPhotoAlternate,
-                        contentDescription = stringResource(id = R.string.orbit_header_picture_cd),
-                        tint = primary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(placeholderIconDp.dp)
                     )
                 }
             }
@@ -1166,67 +1131,44 @@ fun SystemPerformanceRamCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val headerTint = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) primary else ext.telemetryCyan
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(headerTint.copy(alpha = 0.14f))
-                                .border(1.dp, headerTint.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(
-                                imageVector = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) Icons.Default.Speed else Icons.Default.Wifi,
-                                contentDescription = null,
-                                tint = headerTint,
-                                modifier = Modifier.size(19.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(ext.telemetryCyan.copy(alpha = pulseAlpha))
                             )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(ext.telemetryCyan.copy(alpha = pulseAlpha))
-                                )
-                                Text(
-                                    text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
-                                        stringResource(id = R.string.telemetry_live_hardware)
-                                    } else {
-                                        stringResource(id = R.string.telemetry_live_network)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.5.sp,
-                                        letterSpacing = rtlSafeLetterSpacing(0.6.sp, layoutDirection)
-                                    ),
-                                    color = ext.telemetryCyan,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
-                                    stringResource(id = R.string.ram_monitor_title)
+                                    stringResource(id = R.string.telemetry_live_hardware)
                                 } else {
-                                    stringResource(id = R.string.wifi_monitor_title)
+                                    stringResource(id = R.string.telemetry_live_network)
                                 },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    letterSpacing = rtlSafeLetterSpacing(0.6.sp, layoutDirection)
+                                ),
+                                color = ext.telemetryCyan,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
+                                stringResource(id = R.string.ram_monitor_title)
+                            } else {
+                                stringResource(id = R.string.wifi_monitor_title)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -2866,7 +2808,14 @@ fun StudioTabContent(
     isServiceRunning: Boolean,
     onRequestNotification: () -> Unit = {},
     isNotificationGranted: Boolean = true,
-    initialStudioMode: Int = 0
+    initialStudioMode: Int = 0,
+    orbitHeaderPictureVersion: Int = 0,
+    onOrbitHeaderPictureUpdated: () -> Unit = {},
+    orbitHeaderPictureSizeDp: Int = ThemePreferences.getOrbitHeaderPictureSizeDp(context),
+    onOrbitHeaderPictureSizeChanged: (Int) -> Unit = {},
+    orbitAvatarRingColorId: String = ThemePreferences.getOrbitAvatarRingColorId(context),
+    onOrbitAvatarRingColorChanged: (String) -> Unit = {},
+    openPhotoSectionSignal: Int = 0
 ) {
     val coroutineScope = rememberCoroutineScope()
     val database = remember { OrbitDatabase.getDatabase(context) }
@@ -2879,15 +2828,26 @@ fun StudioTabContent(
     var bubbleOpacity by remember { mutableStateOf(ThemePreferences.getBubbleOpacity(context)) }
     var borderStroke by remember { mutableStateOf(ThemePreferences.getBorderStrokeDp(context).toFloat()) }
     var innerTintColor by remember { mutableStateOf(ThemePreferences.getInnerTintColor(context)) }
-    var studioMode by remember { mutableStateOf(initialStudioMode) } // 0 = Presets & Upload, 1 = Canvas Painter, 2 = My Collection, 3 = Shortcut Notification
+    var studioMode by remember { mutableStateOf(if (openPhotoSectionSignal > 0) 0 else initialStudioMode) } // 0 = Presets & Upload, 1 = Canvas Painter, 2 = My Collection, 3 = Shortcut Notification
     var showSavedMessage by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initialStudioMode) {
-        studioMode = initialStudioMode
+    var photoSectionY by remember { mutableIntStateOf(0) }
+    var photoSectionMeasured by remember { mutableStateOf(false) }
+    var lastHandledPhotoSignal by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(initialStudioMode, openPhotoSectionSignal) {
+        studioMode = if (openPhotoSectionSignal > lastHandledPhotoSignal) 0 else initialStudioMode
+    }
+    LaunchedEffect(openPhotoSectionSignal, photoSectionMeasured, studioMode) {
+        if (openPhotoSectionSignal > lastHandledPhotoSignal && photoSectionMeasured && studioMode == 0) {
+            lastHandledPhotoSignal = openPhotoSectionSignal
+            scrollState.animateScrollTo((photoSectionY - 16).coerceAtLeast(0))
+        }
     }
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var customImageVersion by remember { mutableStateOf(0) }
+    var pendingProfilePhotoUri by remember { mutableStateOf<Uri?>(null) }
 
     val primary = MaterialTheme.colorScheme.primary
     val ext = OrbitTheme.colors
@@ -2897,6 +2857,16 @@ fun StudioTabContent(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let { selectedImageUri = it }
+    }
+
+    val profilePhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let { pendingProfilePhotoUri = it }
+    }
+
+    val headerBitmap = remember(orbitHeaderPictureVersion) {
+        ThemePreferences.loadOrbitHeaderBitmap(context)
     }
 
     val customBitmap = remember(selectedSymbol, customImageVersion) {
@@ -2913,6 +2883,36 @@ fun StudioTabContent(
         0xFFFFFFFF to "White",
         0xFFD946EF to "Purple"
     )
+
+    if (pendingProfilePhotoUri != null) {
+        CircularCropDialog(
+            imageUri = pendingProfilePhotoUri!!,
+            context = context,
+            accentColor = primary,
+            isCircular = true,
+            dialogTitle = stringResource(id = R.string.crop_orbit_picture),
+            outputSize = 512,
+            onDismiss = { pendingProfilePhotoUri = null },
+            onCropped = { croppedBitmap ->
+                val saved = ThemePreferences.saveOrbitHeaderBitmap(context, croppedBitmap)
+                if (saved) {
+                    onOrbitHeaderPictureUpdated()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.orbit_header_picture_saved),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.orbit_header_picture_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                pendingProfilePhotoUri = null
+            }
+        )
+    }
 
     if (selectedImageUri != null) {
         CircularCropDialog(
@@ -3647,6 +3647,249 @@ fun StudioTabContent(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // Profile Photo & Ring Customisation Card
+                val selectedRingOption = ThemePreferences.orbitAvatarRingColors.firstOrNull { it.id == orbitAvatarRingColorId }
+                    ?: ThemePreferences.orbitAvatarRingColors.first()
+                val selectedRingColor = selectedRingOption.colorHex?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.onSurfaceVariant
+
+                OrbitSectionCard(
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            photoSectionY = coords.positionInParent().y.roundToInt()
+                            photoSectionMeasured = true
+                        }
+                        .testTag("studio_profile_photo_section"),
+                    cornerRadius = OrbitRadii.cardMedium,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.studio_profile_photo_header),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = rtlSafeLetterSpacing(1.sp, layoutDirection)
+                        ),
+                        color = primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(id = R.string.studio_profile_photo_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            id = if (headerBitmap != null) R.string.orbit_header_picture_desc_set else R.string.orbit_header_picture_desc_empty
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (headerBitmap != null) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val previewRingStroke = 2.5.dp
+                            val previewRingGap = 3.dp
+                            Box(
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = previewRingStroke,
+                                        color = selectedRingColor,
+                                        shape = CircleShape
+                                    )
+                                    .padding(previewRingStroke + previewRingGap)
+                                    .testTag("studio_profile_photo_preview"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    bitmap = headerBitmap.asImageBitmap(),
+                                    contentDescription = stringResource(id = R.string.orbit_header_picture_cd),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                profilePhotoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("studio_pick_photo_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = RoundedCornerShape(OrbitRadii.control)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    id = if (headerBitmap != null) R.string.studio_profile_photo_change else R.string.studio_profile_photo_pick
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (headerBitmap != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    ThemePreferences.clearOrbitHeaderPicture(context)
+                                    onOrbitHeaderPictureUpdated()
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.orbit_header_picture_removed),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("studio_remove_photo_button"),
+                                border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.65f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = ext.statusDanger
+                                ),
+                                shape = RoundedCornerShape(OrbitRadii.control)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = stringResource(id = R.string.orbit_header_picture_remove_cd),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(id = R.string.studio_profile_photo_remove),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = stringResource(id = R.string.studio_profile_photo_ring_color),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_ring_color_swatches"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ThemePreferences.orbitAvatarRingColors.forEach { option ->
+                            val swatchColor = option.colorHex?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            val isSelected = orbitAvatarRingColorId == option.id
+                            val checkTint = when (option.id) {
+                                ThemePreferences.RING_COLOR_WHITE,
+                                ThemePreferences.RING_COLOR_AMBER -> Color.Black
+                                ThemePreferences.RING_COLOR_GREY -> MaterialTheme.colorScheme.surface
+                                else -> Color.White
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onOrbitAvatarRingColorChanged(option.id) }
+                                    .testTag("studio_ring_swatch_${option.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor)
+                                        .border(
+                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else ext.borderSubtle,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = stringResource(id = option.labelResId),
+                                            tint = checkTint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (headerBitmap != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.orbit_header_picture_size_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(id = R.string.orbit_header_picture_size_value_fmt, orbitHeaderPictureSizeDp),
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                color = primary
+                            )
+                        }
+                        Slider(
+                            value = orbitHeaderPictureSizeDp.toFloat(),
+                            onValueChange = { newValue ->
+                                onOrbitHeaderPictureSizeChanged(newValue.roundToInt())
+                            },
+                            valueRange = ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat()..ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat(),
+                            steps = 15,
+                            colors = SliderDefaults.colors(
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("studio_orbit_picture_size_slider")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 // Custom 2-Color App Theme Picker (Main & Secondary)
                 StudioCustomAppColorCard(
                     context = context,
@@ -3853,10 +4096,6 @@ fun SettingsTabContent(
     onAppearanceModeChanged: (String) -> Unit = {},
     currentUsername: String = ThemePreferences.getUsername(context).ifBlank { "User" },
     onUsernameChanged: (String) -> Unit = {},
-    orbitHeaderPictureVersion: Int = 0,
-    onOrbitHeaderPictureUpdated: () -> Unit = {},
-    orbitHeaderPictureSizeDp: Int = ThemePreferences.getOrbitHeaderPictureSizeDp(context),
-    onOrbitHeaderPictureSizeChanged: (Int) -> Unit = {},
     onNavigateToStudio: () -> Unit = {},
     currentLanguage: String,
     onLanguageChanged: (String) -> Unit,
@@ -3877,47 +4116,6 @@ fun SettingsTabContent(
     var showChangeUsernameDialog by remember { mutableStateOf(false) }
     var selectedEngine by remember { mutableStateOf(SearchEnginePreferences.getSelectedEngine(context)) }
     var showSearchEngineDialog by remember { mutableStateOf(false) }
-    var pendingOrbitPictureUri by remember { mutableStateOf<Uri?>(null) }
-
-    val orbitHeaderBitmap = remember(orbitHeaderPictureVersion) {
-        ThemePreferences.loadOrbitHeaderBitmap(context)
-    }
-
-    val orbitPicturePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        uri?.let { pendingOrbitPictureUri = it }
-    }
-
-    if (pendingOrbitPictureUri != null) {
-        CircularCropDialog(
-            imageUri = pendingOrbitPictureUri!!,
-            context = context,
-            accentColor = primary,
-            isCircular = true,
-            dialogTitle = stringResource(id = R.string.crop_orbit_picture),
-            outputSize = 512,
-            onDismiss = { pendingOrbitPictureUri = null },
-            onCropped = { croppedBitmap ->
-                val saved = ThemePreferences.saveOrbitHeaderBitmap(context, croppedBitmap)
-                if (saved) {
-                    onOrbitHeaderPictureUpdated()
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.orbit_header_picture_saved),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.orbit_header_picture_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                pendingOrbitPictureUri = null
-            }
-        )
-    }
 
     if (showChangeUsernameDialog) {
         ChangeUsernameDialog(
@@ -4147,133 +4345,6 @@ fun SettingsTabContent(
                     )
                 }
             )
-
-            HorizontalDivider(color = ext.borderSubtle)
-
-            // Orbit Greeting Picture Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
-                    .clickable {
-                        orbitPicturePickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .padding(vertical = 10.dp)
-                    .testTag("settings_orbit_picture_row"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .border(1.dp, primary.copy(alpha = 0.4f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (orbitHeaderBitmap != null) {
-                        Image(
-                            bitmap = orbitHeaderBitmap.asImageBitmap(),
-                            contentDescription = stringResource(id = R.string.orbit_header_picture_cd),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = null,
-                            tint = primary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(id = R.string.orbit_header_picture_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(
-                            id = if (orbitHeaderBitmap != null) R.string.orbit_header_picture_desc_set else R.string.orbit_header_picture_desc_empty
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (orbitHeaderBitmap != null) {
-                    IconButton(
-                        onClick = {
-                            ThemePreferences.clearOrbitHeaderPicture(context)
-                            onOrbitHeaderPictureUpdated()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.orbit_header_picture_removed),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("settings_orbit_picture_remove_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = stringResource(id = R.string.orbit_header_picture_remove_cd),
-                            tint = ext.statusDanger,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            // Orbit Greeting Picture Size Slider
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.orbit_header_picture_size_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(id = R.string.orbit_header_picture_size_value_fmt, orbitHeaderPictureSizeDp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primary
-                    )
-                }
-                Slider(
-                    value = orbitHeaderPictureSizeDp.toFloat(),
-                    onValueChange = { newValue ->
-                        onOrbitHeaderPictureSizeChanged(newValue.roundToInt())
-                    },
-                    valueRange = ThemePreferences.MIN_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat()..ThemePreferences.MAX_ORBIT_HEADER_PICTURE_SIZE_DP.toFloat(),
-                    steps = 15,
-                    colors = SliderDefaults.colors(
-                        thumbColor = primary,
-                        activeTrackColor = primary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_orbit_picture_size_slider")
-                )
-            }
 
             if (onRestartLiveTour != null) {
                 HorizontalDivider(color = ext.borderSubtle)

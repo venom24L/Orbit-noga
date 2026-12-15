@@ -815,4 +815,18 @@
     <string name="studio_color_preview_sample_chip">Secondary</string>
     <string name="studio_apply_custom_colors">Apply Custom App Colors</string>
     <string name="studio_custom_colors_applied">Custom app colors applied!</string>
+
+    <!-- Studio Profile Photo & Avatar Ring -->
+    <string name="studio_profile_photo_header">PROFILE PHOTO</string>
+    <string name="studio_profile_photo_title">Profile Photo</string>
+    <string name="studio_profile_photo_pick">Pick Photo</string>
+    <string name="studio_profile_photo_change">Change Photo</string>
+    <string name="studio_profile_photo_remove">Remove</string>
+    <string name="studio_profile_photo_ring_color">Ring Colour</string>
+    <string name="ring_color_red">Red</string>
+    <string name="ring_color_white">White</string>
+    <string name="ring_color_green">Green</string>
+    <string name="ring_color_amber">Amber</string>
+    <string name="ring_color_violet">Violet</string>
+    <string name="ring_color_grey">Grey</string>
 </resources>

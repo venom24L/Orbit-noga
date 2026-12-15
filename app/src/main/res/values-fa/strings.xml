@@ -800,4 +800,17 @@
     <string name="studio_color_preview_sample_chip">رنگ فرعی</string>
     <string name="studio_apply_custom_colors">اعمال رنگ‌های سفارشی</string>
     <string name="studio_custom_colors_applied">رنگ‌های سفارشی اعمال شد!</string>
+
+    <string name="studio_profile_photo_header">تصویر پروفایل</string>
+    <string name="studio_profile_photo_title">تصویر پروفایل</string>
+    <string name="studio_profile_photo_pick">انتخاب تصویر</string>
+    <string name="studio_profile_photo_change">تغییر تصویر</string>
+    <string name="studio_profile_photo_remove">حذف</string>
+    <string name="studio_profile_photo_ring_color">رنگ حلقه</string>
+    <string name="ring_color_red">قرمز</string>
+    <string name="ring_color_white">سفید</string>
+    <string name="ring_color_green">سبز</string>
+    <string name="ring_color_amber">کهربایی</string>
+    <string name="ring_color_violet">بنفش</string>
+    <string name="ring_color_grey">خاکستری</string>
 </resources>
