@@ -75,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.capture.ScreenCaptureManager
 import com.example.capture.ScreenCaptureOverlay
+import com.example.capture.ScreenCaptureService
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
@@ -231,11 +232,11 @@ fun OverlayScreen(onDismiss: () -> Unit) {
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             isScanOverlayVisible = true
 
-            // Close the floating bubble and initialize MediaProjection immediately
-            val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
-                action = FloatingLauncherService.ACTION_START_PROJECTION
-                putExtra(FloatingLauncherService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(FloatingLauncherService.EXTRA_RESULT_DATA, result.data)
+            // Close the floating bubble and initialize MediaProjection in ScreenCaptureService
+            val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START_PROJECTION
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent)
@@ -822,9 +823,9 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                         composeRect.bottom.toInt()
                     )
 
-                    val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
-                        action = FloatingLauncherService.ACTION_CAPTURE_SCREEN
-                        putExtra(FloatingLauncherService.EXTRA_CAPTURE_REGION, region)
+                    val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
+                        action = ScreenCaptureService.ACTION_CAPTURE_SCREEN
+                        putExtra(ScreenCaptureService.EXTRA_CAPTURE_REGION, region)
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         context.startForegroundService(serviceIntent)

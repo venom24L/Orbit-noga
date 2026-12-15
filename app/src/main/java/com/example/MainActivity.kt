@@ -9,8 +9,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -24,7 +28,6 @@ import com.example.shortcut.ShortcutNotificationScreen
 import com.example.tutorial.LiveTourGuideOverlay
 import com.example.tutorial.TourStep
 import com.example.wifi.WifiUsageTabScreen
-import com.example.wifi.WifiUsageTrackerService
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -250,9 +253,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(WifiUsageTrackerService.EXTRA_OPEN_WIFI_TAB, false)) {
-            openWifiTabSignal.value += 1
-        }
     }
 
     override fun onResume() {
@@ -263,17 +263,9 @@ class MainActivity : ComponentActivity() {
         isUsageGranted.value = hasUsageStatsPermission(this)
         isNotificationGranted.value = hasNotificationsPermission(this)
 
-        if (overlay && !FloatingLauncherService.isServiceRunning.value) {
-            val intent = Intent(this, FloatingLauncherService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
+        if (overlay && ThemePreferences.isServiceUserEnabled(this) && !FloatingLauncherService.isServiceRunning.value) {
+            FloatingLauncherService.startIfPermitted(this)
         }
-
-        // Ensure dedicated per-SSID Wi-Fi foreground tracker runs if enabled
-        WifiUsageTrackerService.syncServiceState(this)
 
         // Notify shortcut screens that the app resumed in case actions were triggered in notification shade
         com.example.shortcut.ShortcutNotificationPreferences.shortcutsUpdateEvent.tryEmit("ALL")
@@ -306,22 +298,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hasUsageStatsPermission(context: Context): Boolean {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                context.packageName
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(),
-                context.packageName
-            )
-        }
-        return mode == AppOpsManager.MODE_ALLOWED
+        return WifiMonitorManager.hasUsageStatsPermission(context)
     }
 
     private fun hasNotificationsPermission(context: Context): Boolean {
@@ -393,7 +370,6 @@ fun MainScreen(
         mutableStateOf(activity?.intent?.getBooleanExtra(ShortcutNotificationManager.EXTRA_OPEN_SHORTCUT_CONFIG, false) == true)
     }
     LaunchedEffect(Unit) {
-        val openWifiTab = activity?.intent?.getBooleanExtra(WifiUsageTrackerService.EXTRA_OPEN_WIFI_TAB, false) == true
         val appNotFoundPkg = activity?.intent?.getStringExtra(ShortcutNotificationManager.EXTRA_SHORTCUT_APP_NOT_FOUND)
         if (!appNotFoundPkg.isNullOrBlank()) {
             Toast.makeText(context, context.getString(R.string.app_unavailable_toast), Toast.LENGTH_LONG).show()
@@ -401,13 +377,6 @@ fun MainScreen(
             openShortcutDirectly = true
         } else if (openShortcutDirectly) {
             selectedTab = MainTab.STUDIO
-        } else if (openWifiTab) {
-            selectedTab = MainTab.WIFI
-        }
-    }
-    LaunchedEffect(openWifiTabSignal) {
-        if (openWifiTabSignal > 0) {
-            selectedTab = MainTab.WIFI
         }
     }
 
@@ -523,15 +492,12 @@ fun MainScreen(
                             onRequestOverlay()
                         } else {
                             if (isServiceRunning) {
+                                ThemePreferences.setServiceUserEnabled(context, false)
                                 val intent = Intent(context, FloatingLauncherService::class.java)
                                 context.stopService(intent)
                             } else {
-                                val intent = Intent(context, FloatingLauncherService::class.java)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    context.startForegroundService(intent)
-                                } else {
-                                    context.startService(intent)
-                                }
+                                ThemePreferences.setServiceUserEnabled(context, true)
+                                FloatingLauncherService.startIfPermitted(context, force = true)
                             }
                         }
                     }
@@ -3759,6 +3725,72 @@ fun SettingsTabContent(
             )
 
             HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+
+            // Unrestricted battery for reliable boot auto-start
+            val powerManager = remember(context) {
+                context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            }
+            var isIgnoringBatteryOpt by remember {
+                mutableStateOf(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+                    } else true
+                )
+            }
+            val settingsLifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(settingsLifecycleOwner, powerManager) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        isIgnoringBatteryOpt =
+                            powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+                    }
+                }
+                settingsLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val openBatterySettings: () -> Unit = {
+                    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        val detailsIntent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                        runCatching { context.startActivity(detailsIntent) }
+                    }
+                }
+
+                SetupOptionRow(
+                    title = stringResource(id = R.string.battery_autostart_title),
+                    subtitle = stringResource(
+                        id = if (isIgnoringBatteryOpt) R.string.battery_autostart_desc_ok
+                        else R.string.battery_autostart_desc_restricted
+                    ),
+                    icon = Icons.Default.BatteryChargingFull,
+                    iconColor = if (isIgnoringBatteryOpt) signalOrange else inkDim,
+                    iconBgColor = if (isIgnoringBatteryOpt) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
+                    onClick = openBatterySettings,
+                    trailingContent = {
+                        Switch(
+                            checked = isIgnoringBatteryOpt,
+                            onCheckedChange = { openBatterySettings() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = signalOrange,
+                                uncheckedThumbColor = inkDim,
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            )
+                        )
+                    }
+                )
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+            }
 
             // Language Selector Row
             Row(

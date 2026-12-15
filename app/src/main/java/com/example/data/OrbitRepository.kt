@@ -85,4 +85,26 @@ class OrbitRepository(private val database: OrbitDatabase) {
             timestampMs = timestampMs
         )
     }
+
+    fun observeManualWifiNetworks(): Flow<List<ManualWifiNetwork>> {
+        return database.manualWifiNetworkDao().observeAll()
+    }
+
+    suspend fun moveWifiSsidBytes(
+        date: String,
+        fromSsid: String,
+        toSsid: String,
+        bytesToMove: Long,
+        timestampMs: Long,
+        deleteSourceIfZero: Boolean = false
+    ): Long {
+        return database.wifiSsidUsageDao().moveBytes(
+            date = date,
+            fromSsid = fromSsid,
+            toSsid = toSsid,
+            bytesToMove = bytesToMove,
+            timestampMs = timestampMs,
+            deleteSourceIfZero = deleteSourceIfZero
+        )
+    }
 }

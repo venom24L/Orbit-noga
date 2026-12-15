@@ -182,18 +182,54 @@ class FloatingLauncherService : Service() {
          * Starts the persistent floating launcher service when overlay permission is granted.
          * Safe to invoke from boot receivers and Activity lifecycle callbacks.
          */
-        fun startIfPermitted(context: Context) {
+        fun startIfPermitted(context: Context, force: Boolean = false): Boolean {
             val appCtx = context.applicationContext
-            if (!Settings.canDrawOverlays(appCtx)) return
-            try {
+            if (!Settings.canDrawOverlays(appCtx)) return false
+            if (!force && !ThemePreferences.isServiceUserEnabled(appCtx)) return false
+            return try {
                 val intent = Intent(appCtx, FloatingLauncherService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     appCtx.startForegroundService(intent)
                 } else {
                     appCtx.startService(intent)
                 }
+                true
             } catch (t: Throwable) {
-                Log.e(TAG, "Failed to start FloatingLauncherService", t)
+                Log.e(TAG, "Failed to start FloatingLauncherService from background", t)
+                postTapToResumeNotification(appCtx)
+                false
+            }
+        }
+
+        private fun postTapToResumeNotification(context: Context) {
+            try {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "Orbit Service Notifications",
+                        NotificationManager.IMPORTANCE_LOW
+                    )
+                    manager.createNotificationChannel(channel)
+                }
+                val launchIntent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                val pi = PendingIntent.getActivity(
+                    context,
+                    4139,
+                    launchIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(context.getString(R.string.orbit_tap_to_reactivate))
+                    .setSmallIcon(android.R.drawable.ic_dialog_dialer)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build()
+                manager.notify(4139, notif)
+            } catch (_: Throwable) {
             }
         }
     }
@@ -219,13 +255,21 @@ class FloatingLauncherService : Service() {
             AppCache.getApps(this@FloatingLauncherService)
         }
 
-        // Periodic background Wi-Fi telemetry update so downloads (e.g. Play Store games) are tracked
+        // Periodic background telemetry update so Wi-Fi & per-app internet usage stay accurate
+        com.example.wifi.WifiBackgroundTracker.registerIfNeeded(applicationContext)
         serviceScope.launch {
             while (isActive) {
                 try {
                     WifiMonitorPreferences.updateTrafficDelta(applicationContext)
+                    com.example.wifi.AppLiveTrafficTracker.sampleForegroundTraffic(applicationContext)
+                    com.example.wifi.WifiSsidTrackerEngine
+                        .getInstance(applicationContext)
+                        .syncCurrentState(
+                            context = applicationContext,
+                            capabilitiesOverride = com.example.wifi.WifiBackgroundTracker.latestWifiCapabilities
+                        )
                 } catch (_: Throwable) {}
-                delay(10_000L) // every 10 seconds
+                delay(15_000L) // every 15 seconds
             }
         }
     }
@@ -576,8 +620,13 @@ class FloatingLauncherService : Service() {
                         bubbleView?.visibility = View.GONE
                         snapAnimator?.cancel()
                     }
-                    Intent.ACTION_SCREEN_ON -> {
-                        // Resume and show the bubble again when the user is active
+                    Intent.ACTION_SCREEN_ON,
+                    Intent.ACTION_USER_PRESENT,
+                    Intent.ACTION_USER_UNLOCKED -> {
+                        // Ensure bubble is mounted (covers early-boot unlock recovery) and visible
+                        if (!isViewAdded && !isBubbleHidden) {
+                            addFloatingBubble()
+                        }
                         bubbleView?.visibility = View.VISIBLE
                     }
                 }
@@ -586,6 +635,8 @@ class FloatingLauncherService : Service() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_USER_UNLOCKED)
         }
         registerReceiver(screenReceiver, filter)
     }
@@ -1068,12 +1119,18 @@ private class BubbleBackgroundDrawable(
             isViewAdded = true
         } catch (e: Exception) {
             e.printStackTrace()
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(
-                    this@FloatingLauncherService,
-                    "Unable to display overlay. Please check 'Display over other apps' permission.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+            // Clear stale reference so subsequent unlock/retry attempts can mount the bubble cleanly
+            bubbleView = null
+            bubbleImageView = null
+            bubbleParams = null
+            isViewAdded = false
+            serviceScope.launch {
+                delay(2_500L)
+                withContext(Dispatchers.Main) {
+                    if (!isViewAdded && !isBubbleHidden && isServiceRunning.value) {
+                        addFloatingBubble()
+                    }
+                }
             }
         }
     }

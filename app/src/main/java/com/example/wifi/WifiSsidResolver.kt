@@ -222,6 +222,134 @@ object WifiSsidResolver {
         )
     }
 
+    data class WifiConnectivitySnapshot(
+        val isWifiConnected: Boolean,
+        val networkHandle: String,
+        val routerSignature: String,
+        val wifiCounterBytes: Long?,
+        val optionalSsid: String?
+    )
+
+    /**
+     * Resolves whether Wi-Fi is currently active, its kernel TrafficStats counter,
+     * its Android Network handle, and its gateway/DNS router signature — all WITHOUT
+     * requiring Location permission or system Location Services.
+     */
+    fun resolveWifiConnectivityWithoutLocation(
+        context: Context,
+        capabilitiesOverride: NetworkCapabilities? = null
+    ): WifiConnectivitySnapshot {
+        val counter = readCurrentWifiCounterBytes()
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+        val activeNetwork = cm?.activeNetwork
+        val activeNetworkCaps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val activeIsWifi = activeNetworkCaps != null &&
+            activeNetworkCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        val activeIsVpnOrNull = activeNetworkCaps == null ||
+            activeNetworkCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+
+        var wifiNetwork: android.net.Network? = if (activeIsWifi) activeNetwork else null
+        var wifiCaps: NetworkCapabilities? = if (activeIsWifi) activeNetworkCaps else null
+
+        if (!activeIsWifi && activeIsVpnOrNull && cm != null) {
+            @Suppress("DEPRECATION")
+            val candidateNetworks = cm.allNetworks
+            var fallbackWifiNet: android.net.Network? = null
+            var fallbackWifiCaps: NetworkCapabilities? = null
+            for (net in candidateNetworks) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                        wifiNetwork = net
+                        wifiCaps = caps
+                        break
+                    } else if (fallbackWifiNet == null) {
+                        fallbackWifiNet = net
+                        fallbackWifiCaps = caps
+                    }
+                }
+            }
+            if (wifiNetwork == null && fallbackWifiNet != null) {
+                wifiNetwork = fallbackWifiNet
+                wifiCaps = fallbackWifiCaps
+            }
+        }
+
+        val activeAllowsWifiOverride = activeIsWifi || activeIsVpnOrNull
+        val effectiveCaps = if (capabilitiesOverride != null &&
+            capabilitiesOverride.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            activeAllowsWifiOverride
+        ) {
+            capabilitiesOverride
+        } else {
+            wifiCaps
+        }
+
+        val isWifi = effectiveCaps != null &&
+            effectiveCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+
+        if (!isWifi) {
+            return WifiConnectivitySnapshot(
+                isWifiConnected = false,
+                networkHandle = "",
+                routerSignature = "",
+                wifiCounterBytes = counter,
+                optionalSsid = null
+            )
+        }
+
+        val netHandle = wifiNetwork?.networkHandle?.toString().orEmpty()
+        val routerSig = extractRouterSignature(cm, wifiNetwork)
+        val optionalSsid = if (hasSsidPermission(context)) {
+            extractSsidFromCapabilities(wifiCaps)
+                ?: extractSsidFromCapabilities(capabilitiesOverride)
+                ?: extractSsidFromWifiManager(context)
+        } else {
+            null
+        }
+
+        return WifiConnectivitySnapshot(
+            isWifiConnected = true,
+            networkHandle = netHandle,
+            routerSignature = routerSig,
+            wifiCounterBytes = counter,
+            optionalSsid = optionalSsid
+        )
+    }
+
+    fun extractRouterSignature(cm: ConnectivityManager?, network: android.net.Network?): String {
+        if (cm == null || network == null) return ""
+        return try {
+            val lp = cm.getLinkProperties(network) ?: return ""
+            val gateway = lp.routes
+                .firstOrNull { it.isDefaultRoute && it.gateway != null }
+                ?.gateway?.hostAddress
+                ?.trim()
+                .orEmpty()
+            val dns = lp.dnsServers
+                .mapNotNull { it.hostAddress?.trim()?.takeIf(String::isNotEmpty) }
+                .distinct()
+                .sorted()
+                .joinToString(",")
+            val domain = lp.domains?.trim().orEmpty()
+            val dhcpServer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                lp.dhcpServerAddress?.hostAddress?.trim().orEmpty()
+            } else {
+                ""
+            }
+            if (gateway.isEmpty() && dns.isEmpty() && dhcpServer.isEmpty() && domain.isEmpty()) {
+                ""
+            } else {
+                "gw=$gateway|dhcp=$dhcpServer|dns=$dns|dom=$domain"
+            }
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
     fun extractSsidFromCapabilities(capabilities: NetworkCapabilities?): String? {
         if (capabilities == null) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

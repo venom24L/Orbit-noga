@@ -9,9 +9,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Handles device reboot and package replacement:
- * - Resets the stored TrafficStats baseline so rebooted kernel counters (starting at 0)
- *   are never treated as negative deltas or counted as full-boot usage.
- * - Restarts the dedicated Wi-Fi tracker foreground service if enabled.
+ * Resets the stored TrafficStats baseline so rebooted kernel counters (starting at 0)
+ * are never treated as negative deltas or counted as full-boot usage.
+ * Does NOT start any Wi-Fi notification service.
  */
 class WifiUsageBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -27,9 +27,7 @@ class WifiUsageBootReceiver : BroadcastReceiver() {
                     if (isBoot) {
                         WifiSsidTrackerEngine.getInstance(appCtx).onDeviceBoot()
                     }
-                    if (WifiSsidCheckpointStore(appCtx).isTrackerEnabled()) {
-                        WifiUsageTrackerService.start(appCtx)
-                    }
+                    WifiBackgroundTracker.registerIfNeeded(appCtx)
                 } finally {
                     pendingResult.finish()
                 }

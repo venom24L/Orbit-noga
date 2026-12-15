@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.WifiMonitorManager
+import com.example.data.ManualWifiNetwork
 import com.example.data.OrbitDatabase
 import com.example.data.OrbitRepository
 import com.example.data.WifiSsidDailyUsage
@@ -30,22 +31,31 @@ data class WifiSsidRowUi(
     val formattedUsage: String,
     val activeTimeRange: String,
     val isCurrentlyActive: Boolean,
+    val isManualProfile: Boolean,
+    val hasRouterFingerprint: Boolean,
     val shareFraction: Float
 )
 
 data class WifiUsageTabUiState(
     val todayDate: String = LocalDate.now().toString(),
     val networks: List<WifiSsidRowUi> = emptyList(),
+    val unassignedBytes: Long = 0L,
+    val unassignedFormatted: String = "0.0 MB",
+    val isPendingUnassignedSwitch: Boolean = false,
     val earlierTodayBytes: Long = 0L,
     val earlierTodayFormatted: String = "0.0 MB",
     val earlierTodayShareFraction: Float = 0f,
     val totalTodayBytes: Long = 0L,
     val totalTodayFormatted: String = "0.0 MB",
-    val activeSsid: String? = null,
-    val hasSsidPermission: Boolean = false,
-    val accessStatus: WifiSsidAccessStatus = WifiSsidAccessStatus.GRANTED,
-    val isTrackerServiceRunning: Boolean = false,
-    val isTrackerEnabled: Boolean = true
+    val activeNetworkName: String? = null,
+    val currentSessionNetwork: String = "",
+    val currentSessionBytes: Long = 0L,
+    val currentSessionFormatted: String = "0.0 MB",
+    val currentSessionStartTime: String = "",
+    val hasUsageAccessPermission: Boolean = false,
+    val appUsageFilter: AppUsageTransportFilter = AppUsageTransportFilter.ALL,
+    val appUsageList: List<AppNetworkUsageItem> = emptyList(),
+    val isLoadingAppUsage: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,72 +65,120 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
     private val checkpointStore = WifiSsidCheckpointStore(application)
 
     private val currentDateFlow = MutableStateFlow(LocalDate.now().toString())
-    private val hasSsidPermissionFlow = MutableStateFlow(WifiSsidResolver.hasSsidPermission(application))
-    private val trackerEnabledFlow = MutableStateFlow(checkpointStore.isTrackerEnabled())
+    private val hasUsageAccessFlow = MutableStateFlow(WifiMonitorManager.hasUsageStatsPermission(application))
+    private val appUsageFilterFlow = MutableStateFlow(AppUsageTransportFilter.ALL)
+    private val appUsageListFlow = MutableStateFlow<List<AppNetworkUsageItem>>(emptyList())
+    private val isLoadingAppUsageFlow = MutableStateFlow(false)
+    private var lastAppUsageRefreshMs = 0L
 
     private val todayRowsFlow = currentDateFlow.flatMapLatest { date ->
         repository.observeWifiUsageForDate(date)
     }
+    private val manualNetworksFlow = repository.observeManualWifiNetworks()
 
     val uiState: StateFlow<WifiUsageTabUiState> = combine(
         currentDateFlow,
         todayRowsFlow,
+        manualNetworksFlow,
         WifiSsidTrackerEngine.activeSsidFlow,
-        WifiSsidTrackerEngine.accessStatusFlow,
-        hasSsidPermissionFlow,
-        WifiUsageTrackerService.isServiceRunning,
-        trackerEnabledFlow,
-        WifiMonitorManager.todayWifiTotalFlow
+        WifiSsidTrackerEngine.manualSessionStateFlow,
+        WifiMonitorManager.todayWifiTotalFlow,
+        hasUsageAccessFlow,
+        appUsageFilterFlow,
+        appUsageListFlow,
+        isLoadingAppUsageFlow
     ) { values ->
         val date = values[0] as String
         @Suppress("UNCHECKED_CAST")
         val rows = values[1] as List<WifiSsidDailyUsage>
-        val activeSsid = values[2] as String?
-        val engineAccessStatus = values[3] as WifiSsidAccessStatus
-        val hasPerm = values[4] as Boolean
-        val isServiceRunning = values[5] as Boolean
-        val isTrackerEnabled = values[6] as Boolean
-        val osTodayTotalBytes = values[7] as Long
+        @Suppress("UNCHECKED_CAST")
+        val manualProfiles = values[2] as List<ManualWifiNetwork>
+        val engineActiveSsid = values[3] as String?
+        val sessionState = values[4] as ManualWifiSessionState
+        val osTodayTotalBytes = values[5] as Long
+        val hasUsagePerm = values[6] as Boolean
+        val appFilter = values[7] as AppUsageTransportFilter
+        @Suppress("UNCHECKED_CAST")
+        val apps = values[8] as List<AppNetworkUsageItem>
+        val isLoadingApps = values[9] as Boolean
 
-        val sortedRows = rows.sortedByDescending { it.bytesUsed }
-        val trackedSumBytes = sortedRows.sumOf { it.bytesUsed }
+        val unassignedRow = rows.firstOrNull { it.ssid == WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
+        val unassignedBytes = unassignedRow?.bytesUsed ?: 0L
+        val regularRowsByName = rows
+            .filter { it.ssid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
+            .associateBy { it.ssid }
+        val manualProfilesByName = manualProfiles.associateBy { it.name }
+
+        val allNetworkNames = LinkedHashSet<String>().apply {
+            manualProfiles.forEach { add(it.name) }
+            regularRowsByName.keys.forEach { add(it) }
+        }
+
+        val activeSelectedName = when {
+            !engineActiveSsid.isNullOrBlank() && engineActiveSsid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL -> engineActiveSsid
+            sessionState.selectedNetwork.isNotBlank() &&
+                !sessionState.isPendingUnassignedSwitch &&
+                allNetworkNames.contains(sessionState.selectedNetwork) -> sessionState.selectedNetwork
+            else -> null
+        }
+
+        val trackedSumBytes = regularRowsByName.values.sumOf { it.bytesUsed } + unassignedBytes
         val unattributedGap = (osTodayTotalBytes - trackedSumBytes).coerceAtLeast(0L)
         val earlierBytes = if (unattributedGap >= 64L * 1024L) unattributedGap else 0L
         val totalBytes = trackedSumBytes + earlierBytes
+
         val maxRowBytes = maxOf(
-            sortedRows.maxOfOrNull { it.bytesUsed } ?: 0L,
-            earlierBytes
+            regularRowsByName.values.maxOfOrNull { it.bytesUsed } ?: 0L,
+            earlierBytes,
+            unassignedBytes
         ).coerceAtLeast(1L)
 
-        val effectiveStatus = if (!hasPerm) {
-            WifiSsidAccessStatus.PERMISSION_DENIED
-        } else {
-            engineAccessStatus
-        }
-
-        val uiRows = sortedRows.map { row ->
-            val isActive = !activeSsid.isNullOrBlank() && row.ssid == activeSsid
-            WifiSsidRowUi(
-                ssid = row.ssid,
-                bytesUsed = row.bytesUsed,
-                formattedUsage = formatBytesMbGb(row.bytesUsed),
-                activeTimeRange = formatActiveRange(
-                    firstMs = row.firstActiveTimeMs,
-                    lastMs = row.lastActiveTimeMs,
+        val rawCombined = allNetworkNames.map { name ->
+            val usageRow = regularRowsByName[name]
+            val manualProfile = manualProfilesByName[name]
+            val isActive = name == activeSelectedName
+            val bytes = usageRow?.bytesUsed ?: 0L
+            val timeRange = when {
+                usageRow != null && usageRow.firstActiveTimeMs > 0L -> formatActiveRange(
+                    firstMs = usageRow.firstActiveTimeMs,
+                    lastMs = usageRow.lastActiveTimeMs,
                     isActive = isActive
-                ),
+                )
+                isActive -> "Now"
+                else -> "Ready"
+            }
+            WifiSsidRowUi(
+                ssid = name,
+                bytesUsed = bytes,
+                formattedUsage = formatBytesMbGb(bytes),
+                activeTimeRange = timeRange,
                 isCurrentlyActive = isActive,
-                shareFraction = if (totalBytes > 0L) {
-                    (row.bytesUsed.toFloat() / maxRowBytes.toFloat()).coerceIn(0.03f, 1f)
+                isManualProfile = manualProfile != null,
+                hasRouterFingerprint = !manualProfile?.routerSignature.isNullOrBlank(),
+                shareFraction = if (bytes > 0L) {
+                    (bytes.toFloat() / maxRowBytes.toFloat()).coerceIn(0.03f, 1f)
                 } else {
                     0f
                 }
             )
+        }.sortedWith(
+            compareByDescending<WifiSsidRowUi> { it.isCurrentlyActive }
+                .thenByDescending { it.bytesUsed }
+                .thenBy { it.ssid.lowercase(Locale.getDefault()) }
+        )
+
+        val sessionStartTime = if (sessionState.currentSessionStartMs > 0L) {
+            timeFormatter.format(Instant.ofEpochMilli(sessionState.currentSessionStartMs).atZone(ZoneId.systemDefault()))
+        } else {
+            ""
         }
 
         WifiUsageTabUiState(
             todayDate = date,
-            networks = uiRows,
+            networks = rawCombined,
+            unassignedBytes = unassignedBytes,
+            unassignedFormatted = formatBytesMbGb(unassignedBytes),
+            isPendingUnassignedSwitch = sessionState.isPendingUnassignedSwitch || unassignedBytes >= 64L * 1024L,
             earlierTodayBytes = earlierBytes,
             earlierTodayFormatted = formatBytesMbGb(earlierBytes),
             earlierTodayShareFraction = if (earlierBytes > 0L) {
@@ -130,19 +188,21 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
             },
             totalTodayBytes = totalBytes,
             totalTodayFormatted = formatBytesMbGb(totalBytes),
-            activeSsid = activeSsid,
-            hasSsidPermission = hasPerm,
-            accessStatus = effectiveStatus,
-            isTrackerServiceRunning = isServiceRunning,
-            isTrackerEnabled = isTrackerEnabled
+            activeNetworkName = activeSelectedName,
+            currentSessionNetwork = sessionState.currentSessionNetwork,
+            currentSessionBytes = sessionState.currentSessionBytes,
+            currentSessionFormatted = formatBytesMbGb(sessionState.currentSessionBytes),
+            currentSessionStartTime = sessionStartTime,
+            hasUsageAccessPermission = hasUsagePerm,
+            appUsageFilter = appFilter,
+            appUsageList = apps,
+            isLoadingAppUsage = isLoadingApps
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = WifiUsageTabUiState(
-            hasSsidPermission = WifiSsidResolver.hasSsidPermission(application),
-            isTrackerEnabled = checkpointStore.isTrackerEnabled(),
-            isTrackerServiceRunning = WifiUsageTrackerService.isServiceRunning.value
+            hasUsageAccessPermission = WifiMonitorManager.hasUsageStatsPermission(application)
         )
     )
 
@@ -154,7 +214,7 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
                     currentDateFlow.value = nowDate
                     WifiSsidTrackerEngine.getInstance(getApplication()).syncCurrentState(
                         getApplication(),
-                        WifiUsageTrackerService.latestWifiCapabilities
+                        WifiBackgroundTracker.latestWifiCapabilities
                     )
                 }
                 delay(15_000L)
@@ -163,43 +223,116 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun sampleLive(context: Context) {
-        hasSsidPermissionFlow.value = WifiSsidResolver.hasSsidPermission(context)
+        val appCtx = context.applicationContext
         val nowDate = LocalDate.now().toString()
         if (currentDateFlow.value != nowDate) {
             currentDateFlow.value = nowDate
         }
-        WifiSsidTrackerEngine.getInstance(context.applicationContext).syncCurrentState(
-            context.applicationContext,
-            WifiUsageTrackerService.latestWifiCapabilities
+        WifiBackgroundTracker.registerIfNeeded(appCtx)
+        WifiSsidTrackerEngine.getInstance(appCtx).syncCurrentState(
+            appCtx,
+            WifiBackgroundTracker.latestWifiCapabilities
         )
-        WifiMonitorManager.refreshTodayWifiTotalBytes(context.applicationContext)
+        WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+
+        val hasPerm = WifiMonitorManager.hasUsageStatsPermission(appCtx)
+        hasUsageAccessFlow.value = hasPerm
+        val nowMs = System.currentTimeMillis()
+        if (hasPerm && (nowMs - lastAppUsageRefreshMs >= 4_000L || appUsageListFlow.value.isEmpty())) {
+            refreshAppUsageInternal(appCtx, appUsageFilterFlow.value)
+        }
     }
 
-    fun refreshPermissionsAndSample(context: Context) {
-        hasSsidPermissionFlow.value = WifiSsidResolver.hasSsidPermission(context)
+    fun refreshAll(context: Context) {
+        val appCtx = context.applicationContext
         currentDateFlow.value = LocalDate.now().toString()
-        trackerEnabledFlow.value = checkpointStore.isTrackerEnabled()
+        val hasPerm = WifiMonitorManager.hasUsageStatsPermission(appCtx)
+        hasUsageAccessFlow.value = hasPerm
+        WifiBackgroundTracker.registerIfNeeded(appCtx)
 
         viewModelScope.launch {
-            WifiSsidTrackerEngine.getInstance(context.applicationContext).syncCurrentState(
-                context = context.applicationContext,
-                capabilitiesOverride = WifiUsageTrackerService.latestWifiCapabilities,
+            WifiSsidTrackerEngine.getInstance(appCtx).syncCurrentState(
+                context = appCtx,
+                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
                 forceNsmQuery = true
             )
-            WifiMonitorManager.refreshTodayWifiTotalBytes(context.applicationContext)
-        }
-        if (checkpointStore.isTrackerEnabled()) {
-            WifiUsageTrackerService.syncServiceState(context)
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+            if (hasPerm) {
+                refreshAppUsageInternal(appCtx, appUsageFilterFlow.value)
+            } else {
+                appUsageListFlow.value = emptyList()
+            }
         }
     }
 
-    fun setTrackerEnabled(context: Context, enabled: Boolean) {
-        trackerEnabledFlow.value = enabled
-        if (enabled) {
-            WifiUsageTrackerService.start(context)
-            refreshPermissionsAndSample(context)
-        } else {
-            WifiUsageTrackerService.stop(context)
+    fun addManualNetwork(context: Context, name: String, activateImmediately: Boolean = false) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            val engine = WifiSsidTrackerEngine.getInstance(appCtx)
+            val added = engine.addManualNetwork(name)
+            if (added && activateImmediately) {
+                engine.activateManualNetwork(appCtx, name.trim(), moveCurrentSession = false)
+            }
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun removeManualNetwork(context: Context, name: String) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).removeManualNetwork(appCtx, name)
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun activateNetwork(context: Context, name: String, moveCurrentSession: Boolean) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).activateManualNetwork(
+                context = appCtx,
+                networkName = name,
+                moveCurrentSession = moveCurrentSession
+            )
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun pauseTracking(context: Context) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).pauseManualTracking(appCtx)
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun assignUnassignedTo(context: Context, name: String) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).assignUnassignedTo(appCtx, name)
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun setAppUsageFilter(context: Context, filter: AppUsageTransportFilter) {
+        appUsageFilterFlow.value = filter
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            refreshAppUsageInternal(appCtx, filter)
+        }
+    }
+
+    private suspend fun refreshAppUsageInternal(context: Context, filter: AppUsageTransportFilter) {
+        if (!WifiMonitorManager.hasUsageStatsPermission(context)) {
+            appUsageListFlow.value = emptyList()
+            isLoadingAppUsageFlow.value = false
+            return
+        }
+        isLoadingAppUsageFlow.value = true
+        try {
+            appUsageListFlow.value = AppNetworkUsageRepository.loadTodayAppUsage(context, filter)
+            lastAppUsageRefreshMs = System.currentTimeMillis()
+        } finally {
+            isLoadingAppUsageFlow.value = false
         }
     }
 
@@ -227,7 +360,7 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         fun formatActiveRange(firstMs: Long, lastMs: Long, isActive: Boolean): String {
-            if (firstMs <= 0L) return if (isActive) "Now" else "—"
+            if (firstMs <= 0L) return if (isActive) "Now" else "Ready"
             val zone = ZoneId.systemDefault()
             val startStr = timeFormatter.format(Instant.ofEpochMilli(firstMs).atZone(zone))
             return if (isActive) {

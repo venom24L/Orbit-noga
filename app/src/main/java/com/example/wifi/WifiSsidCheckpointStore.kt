@@ -11,6 +11,16 @@ data class WifiBaselineCheckpoint(
     val trackedAtNsmAnchorBytes: Long = 0L
 )
 
+data class ManualWifiSessionState(
+    val selectedNetwork: String = "",
+    val currentSessionNetwork: String = "",
+    val currentSessionBytes: Long = 0L,
+    val currentSessionStartMs: Long = 0L,
+    val lastNetworkHandle: String = "",
+    val lastRouterSignature: String = "",
+    val isPendingUnassignedSwitch: Boolean = false
+)
+
 class WifiSsidCheckpointStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(
@@ -40,11 +50,36 @@ class WifiSsidCheckpointStore(context: Context) {
             .commit()
     }
 
+    fun readManualSessionState(): ManualWifiSessionState {
+        return ManualWifiSessionState(
+            selectedNetwork = prefs.getString(KEY_MANUAL_SELECTED_NETWORK, "") ?: "",
+            currentSessionNetwork = prefs.getString(KEY_SESSION_NETWORK, "") ?: "",
+            currentSessionBytes = prefs.getLong(KEY_SESSION_BYTES, 0L),
+            currentSessionStartMs = prefs.getLong(KEY_SESSION_START_MS, 0L),
+            lastNetworkHandle = prefs.getString(KEY_LAST_NETWORK_HANDLE, "") ?: "",
+            lastRouterSignature = prefs.getString(KEY_LAST_ROUTER_SIG, "") ?: "",
+            isPendingUnassignedSwitch = prefs.getBoolean(KEY_PENDING_UNASSIGNED, false)
+        )
+    }
+
+    fun writeManualSessionState(state: ManualWifiSessionState) {
+        prefs.edit()
+            .putString(KEY_MANUAL_SELECTED_NETWORK, state.selectedNetwork)
+            .putString(KEY_SESSION_NETWORK, state.currentSessionNetwork)
+            .putLong(KEY_SESSION_BYTES, state.currentSessionBytes.coerceAtLeast(0L))
+            .putLong(KEY_SESSION_START_MS, state.currentSessionStartMs)
+            .putString(KEY_LAST_NETWORK_HANDLE, state.lastNetworkHandle)
+            .putString(KEY_LAST_ROUTER_SIG, state.lastRouterSignature)
+            .putBoolean(KEY_PENDING_UNASSIGNED, state.isPendingUnassignedSwitch)
+            .commit()
+    }
+
     fun resetForBoot() {
         prefs.edit()
             .putLong(KEY_BASELINE_COUNTER_BYTES, -1L)
             .putString(KEY_ACTIVE_SSID, "")
             .putLong(KEY_LAST_ELAPSED_REALTIME_MS, 0L)
+            .putString(KEY_LAST_NETWORK_HANDLE, "")
             .remove(KEY_LAST_NETWORK_ID)
             .remove(KEY_LAST_RESOLVED_SSID)
             .commit()
@@ -102,5 +137,13 @@ class WifiSsidCheckpointStore(context: Context) {
         private const val KEY_LAST_RESOLVED_SSID = "last_resolved_ssid"
         private const val KEY_TRACKER_ENABLED = "tracker_enabled"
         private const val KEY_SSID_PERM_REQUESTED = "ssid_perm_requested"
+
+        private const val KEY_MANUAL_SELECTED_NETWORK = "manual_selected_network"
+        private const val KEY_SESSION_NETWORK = "manual_session_network"
+        private const val KEY_SESSION_BYTES = "manual_session_bytes"
+        private const val KEY_SESSION_START_MS = "manual_session_start_ms"
+        private const val KEY_LAST_NETWORK_HANDLE = "manual_last_network_handle"
+        private const val KEY_LAST_ROUTER_SIG = "manual_last_router_sig"
+        private const val KEY_PENDING_UNASSIGNED = "manual_pending_unassigned"
     }
 }

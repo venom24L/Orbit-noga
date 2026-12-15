@@ -56,4 +56,66 @@ interface WifiSsidUsageDao {
             )
         }
     }
+
+    @Query("DELETE FROM wifi_ssid_daily_usage WHERE date = :date AND ssid = :ssid")
+    suspend fun deleteRow(date: String, ssid: String)
+
+    @Transaction
+    suspend fun moveBytes(
+        date: String,
+        fromSsid: String,
+        toSsid: String,
+        bytesToMove: Long,
+        timestampMs: Long,
+        deleteSourceIfZero: Boolean = false
+    ): Long {
+        if (fromSsid == toSsid || bytesToMove <= 0L) return 0L
+        val source = getRow(date, fromSsid) ?: return 0L
+        val actualMove = minOf(bytesToMove, source.bytesUsed).coerceAtLeast(0L)
+        if (actualMove <= 0L) {
+            if (deleteSourceIfZero && source.bytesUsed == 0L) {
+                deleteRow(date, fromSsid)
+            }
+            return 0L
+        }
+        val remaining = (source.bytesUsed - actualMove).coerceAtLeast(0L)
+        if (remaining == 0L && deleteSourceIfZero) {
+            deleteRow(date, fromSsid)
+        } else {
+            insertOrReplace(source.copy(bytesUsed = remaining))
+        }
+        val dest = getRow(date, toSsid)
+        if (dest == null) {
+            val firstTime = if (source.firstActiveTimeMs > 0L) {
+                minOf(source.firstActiveTimeMs, timestampMs)
+            } else {
+                timestampMs
+            }
+            insertOrReplace(
+                WifiSsidDailyUsage(
+                    date = date,
+                    ssid = toSsid,
+                    bytesUsed = actualMove,
+                    firstActiveTimeMs = firstTime,
+                    lastActiveTimeMs = maxOf(source.lastActiveTimeMs, timestampMs)
+                )
+            )
+        } else {
+            val firstTime = when {
+                dest.firstActiveTimeMs > 0L && source.firstActiveTimeMs > 0L ->
+                    minOf(dest.firstActiveTimeMs, source.firstActiveTimeMs, timestampMs)
+                dest.firstActiveTimeMs > 0L -> minOf(dest.firstActiveTimeMs, timestampMs)
+                source.firstActiveTimeMs > 0L -> minOf(source.firstActiveTimeMs, timestampMs)
+                else -> timestampMs
+            }
+            insertOrReplace(
+                dest.copy(
+                    bytesUsed = dest.bytesUsed + actualMove,
+                    firstActiveTimeMs = firstTime,
+                    lastActiveTimeMs = maxOf(dest.lastActiveTimeMs, source.lastActiveTimeMs, timestampMs)
+                )
+            )
+        }
+        return actualMove
+    }
 }

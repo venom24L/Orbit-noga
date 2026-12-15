@@ -251,4 +251,56 @@ class WifiSsidTrackerTest {
         checkpointStore.clearLastResolvedNetworkSsid()
         assertEquals(null, checkpointStore.getResolvedSsidForNetwork("net-101"))
     }
+
+    @Test
+    fun `manual networks and session move fix forgot-to-switch usage accurately`() = runBlocking {
+        var nowMs = 1_700_000_000_000L
+        var elapsedMs = 10_000L
+
+        val engine = WifiSsidTrackerEngine(
+            dao = db.wifiSsidUsageDao(),
+            checkpointStore = checkpointStore,
+            manualNetworkDao = db.manualWifiNetworkDao(),
+            dateProvider = { LocalDate.of(2026, 12, 14) },
+            timeProvider = { nowMs },
+            elapsedProvider = { elapsedMs }
+        )
+
+        engine.addManualNetwork("Winer7")
+        engine.addManualNetwork("Art mac")
+        engine.addManualNetwork("Attab")
+
+        val profiles = db.manualWifiNetworkDao().getAll()
+        assertEquals(listOf("Winer7", "Art mac", "Attab"), profiles.map { it.name })
+
+        // User activates Winer7 and uses 100 MB, then forgets to switch when moving to Art mac and uses 40 MB
+        checkpointStore.writeManualSessionState(
+            com.example.wifi.ManualWifiSessionState(
+                selectedNetwork = "Winer7",
+                currentSessionNetwork = "Winer7",
+                currentSessionBytes = 0L,
+                currentSessionStartMs = nowMs
+            )
+        )
+        engine.onWifiStateObserved("Winer7", 1_000_000L)
+        nowMs += 60_000L
+        elapsedMs += 60_000L
+        engine.onWifiStateObserved("Winer7", 41_000_000L) // +40 MB tracked in current session
+
+        // User realizes they forgot to switch and moves that 40 MB session to Art mac
+        val moved = db.wifiSsidUsageDao().moveBytes(
+            date = "2026-12-14",
+            fromSsid = "Winer7",
+            toSsid = "Art mac",
+            bytesToMove = checkpointStore.readManualSessionState().currentSessionBytes,
+            timestampMs = nowMs,
+            deleteSourceIfZero = false
+        )
+        assertEquals(40_000_000L, moved)
+
+        val rows = db.wifiSsidUsageDao().getUsageForDate("2026-12-14")
+        val byName = rows.associateBy { it.ssid }
+        assertEquals(0L, byName["Winer7"]?.bytesUsed ?: -1L)
+        assertEquals(40_000_000L, byName["Art mac"]?.bytesUsed ?: -1L)
+    }
 }

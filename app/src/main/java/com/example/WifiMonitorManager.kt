@@ -11,9 +11,9 @@ import android.os.Build
 import android.os.Process
 import android.telephony.TelephonyManager
 import com.example.data.OrbitDatabase
+import com.example.wifi.WifiBackgroundTracker
 import com.example.wifi.WifiSsidResolver
 import com.example.wifi.WifiSsidTrackerEngine
-import com.example.wifi.WifiUsageTrackerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -226,7 +226,14 @@ object WifiMonitorManager {
                     context.packageName
                 )
             }
-            mode == AppOpsManager.MODE_ALLOWED
+            if (mode == AppOpsManager.MODE_ALLOWED) {
+                true
+            } else if (mode == AppOpsManager.MODE_DEFAULT) {
+                context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else {
+                false
+            }
         } catch (_: Throwable) {
             false
         }
@@ -384,16 +391,11 @@ object WifiMonitorManager {
 
         val isConnected = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         val isWifiByCaps = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-        val ssidSnapshot = if (isWifiByCaps || (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))) {
-            WifiSsidResolver.resolveSnapshot(
-                context = context,
-                capabilitiesOverride = WifiUsageTrackerService.latestWifiCapabilities,
-                knownSsidOverride = WifiUsageTrackerService.latestKnownSsid
-            )
-        } else {
-            null
-        }
-        val isWifi = isWifiByCaps || (ssidSnapshot?.isWifiConnected == true)
+        val connSnapshot = WifiSsidResolver.resolveWifiConnectivityWithoutLocation(
+            context = context,
+            capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities ?: caps
+        )
+        val isWifi = isWifiByCaps || connSnapshot.isWifiConnected
         val isMobile = !isWifi && caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
 
         // 1. Wi-Fi Band & Signal Level
@@ -426,10 +428,12 @@ object WifiMonitorManager {
                 } else {
                     WifiManager.calculateSignalLevel(rssi, 5).coerceIn(0, 4)
                 }
-                val capSsid = WifiSsidResolver.extractSsidFromCapabilities(caps)
-                    ?: WifiSsidResolver.extractSsidFromCapabilities(WifiUsageTrackerService.latestWifiCapabilities)
-                    ?: WifiUsageTrackerService.latestKnownSsid
-                    ?: ssidSnapshot?.ssid
+                val activeTrackedName = WifiSsidTrackerEngine.activeSsidFlow.value
+                    ?.takeIf { it.isNotBlank() && it != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
+                val capSsid = activeTrackedName
+                    ?: WifiSsidResolver.extractSsidFromCapabilities(caps)
+                    ?: WifiSsidResolver.extractSsidFromCapabilities(WifiBackgroundTracker.latestWifiCapabilities)
+                    ?: connSnapshot.optionalSsid
                 wifiSsid = capSsid ?: getWifiSsid(context, frequencyBand)
             } catch (_: Throwable) {}
         }
@@ -540,15 +544,13 @@ object WifiMonitorManager {
         val todayStr = LocalDate.now().toString()
         val nowMillis = System.currentTimeMillis()
 
-        if (WifiSsidResolver.hasSsidPermission(context)) {
-            try {
-                WifiSsidTrackerEngine.getInstance(context.applicationContext).syncCurrentState(
-                    context = context.applicationContext,
-                    capabilitiesOverride = WifiUsageTrackerService.latestWifiCapabilities ?: caps,
-                    forceNsmQuery = forceUsageQuery
-                )
-            } catch (_: Throwable) {}
-        }
+        try {
+            WifiSsidTrackerEngine.getInstance(context.applicationContext).syncCurrentState(
+                context = context.applicationContext,
+                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities ?: caps,
+                forceNsmQuery = forceUsageQuery
+            )
+        } catch (_: Throwable) {}
 
         val prefsLiveWifi = WifiMonitorPreferences.updateTrafficDelta(context)
         val roomTodayWifi = try {

@@ -21,12 +21,21 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
-    <!-- Queries to find launchable apps instead of QUERY_ALL_PACKAGES -->
+    <!-- Queries to resolve installed apps & web browsers for launcher and per-app network usage -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <package android:name="com.android.vending" />
+        <package android:name="com.android.providers.downloads" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.google.android.webview" />
     </queries>
 
     <application
@@ -61,20 +70,23 @@
             android:excludeFromRecents="true"
             android:launchMode="singleInstance" />
 
-        <!-- Foreground Service with special use type for the persistent bubble,
-             AND mediaProjection type for the Vault "Scan Screen" OCR feature.
-             Both types are declared together so the same service can host either the
-             persistent bubble notification or the screen-capture-in-progress notification
-             (only one foreground notification is shown at a time; we swap between them). -->
+        <!-- Floating bubble launcher uses only specialUse so Android 15+ allows BOOT_COMPLETED auto-start -->
         <service
             android:name=".FloatingLauncherService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse|mediaProjection">
+            android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Provides a persistent floating trigger bubble for users to quickly overlay and launch their apps" />
         </service>
+
+        <!-- Dedicated on-demand MediaProjection service for Vault Scan Screen OCR -->
+        <service
+            android:name=".capture.ScreenCaptureService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!-- Custom Persistent Shortcut Notification Service -->
         <service
@@ -87,24 +99,15 @@
                 android:value="Provides an ongoing shortcut notification to launch user selected application" />
         </service>
 
-        <!-- Dedicated Foreground Service for continuous per-SSID Wi-Fi data usage tracking -->
-        <service
-            android:name=".wifi.WifiUsageTrackerService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitors active Wi-Fi SSID transitions and network traffic deltas in the background" />
-        </service>
-
-        <!-- Receiver to auto-activate Orbit's floating launcher service across device reboots -->
+        <!-- Receiver to auto-activate Orbit's floating launcher service across device reboots & unlocks -->
         <receiver
             android:name=".OrbitBootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.REBOOT" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -118,19 +121,23 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.REBOOT" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
-        <!-- Receiver to reset TrafficStats baseline after reboot and restart Wi-Fi tracker service -->
+        <!-- Receiver to reset TrafficStats baseline after reboot and resume silent Wi-Fi tracking -->
         <receiver
             android:name=".wifi.WifiUsageBootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.REBOOT" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

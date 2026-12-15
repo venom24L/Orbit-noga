@@ -83,6 +83,18 @@ object ThemePreferences {
         prefs.edit().putBoolean(KEY_USAGE_PERMISSION_SKIPPED, skipped).apply()
     }
 
+    private const val KEY_SERVICE_USER_ENABLED = "service_user_enabled"
+
+    fun isServiceUserEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_SERVICE_USER_ENABLED, true)
+    }
+
+    fun setServiceUserEnabled(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_SERVICE_USER_ENABLED, enabled).apply()
+    }
+
     fun isUsageWarningDismissed(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_USAGE_WARNING_DISMISSED, false)
