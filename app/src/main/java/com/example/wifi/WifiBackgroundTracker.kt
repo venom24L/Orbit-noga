@@ -4,20 +4,21 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
  * Notification-free, Location-free background Wi-Fi connectivity observer.
- * Attaches cleanly to the app process / FloatingLauncherService to detect Wi-Fi
- * connects, disconnects, and router changes without posting a separate Wi-Fi notification.
+ * Uses ConnectivityManager.registerDefaultNetworkCallback so session start/end
+ * boundaries come directly from platform onAvailable and onLost events.
  */
 object WifiBackgroundTracker {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val lock = Any()
 
     @Volatile
@@ -25,7 +26,6 @@ object WifiBackgroundTracker {
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private val activeWifiNetworks = LinkedHashMap<Network, NetworkCapabilities?>()
 
     @Volatile
     var latestWifiCapabilities: NetworkCapabilities? = null
@@ -34,6 +34,9 @@ object WifiBackgroundTracker {
     @Volatile
     var latestWifiNetwork: Network? = null
         private set
+
+    private var pendingDefaultNetworkHandle: String? = null
+    private var pendingDefaultNetworkTimeMs: Long = 0L
 
     fun registerIfNeeded(context: Context) {
         val appCtx = context.applicationContext
@@ -45,46 +48,145 @@ object WifiBackgroundTracker {
 
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    val eventTimeMs = System.currentTimeMillis()
                     val caps = cm.getNetworkCapabilities(network)
+                    val resolved = resolveWifiFromCallback(cm, network, caps)
+                    val platformHandle = network.networkHandle.toString()
+
                     synchronized(lock) {
-                        activeWifiNetworks[network] = caps
-                        latestWifiNetwork = network
-                        latestWifiCapabilities = caps
+                        if (caps == null && resolved == null) {
+                            pendingDefaultNetworkHandle = platformHandle
+                            pendingDefaultNetworkTimeMs = eventTimeMs
+                            return
+                        }
+                        if (pendingDefaultNetworkHandle == platformHandle) {
+                            pendingDefaultNetworkHandle = null
+                            pendingDefaultNetworkTimeMs = 0L
+                        }
+                        latestWifiNetwork = resolved?.first
+                        latestWifiCapabilities = resolved?.second
                     }
-                    syncAsync(appCtx, caps)
+
+                    if (resolved != null) {
+                        val routerSig = WifiSsidResolver.extractRouterSignature(cm, resolved.first)
+                        val optionalSsid = extractOptionalSsid(appCtx, resolved.second)
+                        scope.launch {
+                            try {
+                                WifiSsidTrackerEngine.getInstance(appCtx).onPlatformNetworkAvailable(
+                                    context = appCtx,
+                                    platformNetworkHandle = platformHandle,
+                                    routerSignature = routerSig,
+                                    optionalSsid = optionalSsid,
+                                    timestampMs = eventTimeMs
+                                )
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    } else {
+                        scope.launch {
+                            try {
+                                WifiSsidTrackerEngine.getInstance(appCtx).onPlatformDefaultNetworkNonWifi(
+                                    context = appCtx,
+                                    timestampMs = eventTimeMs
+                                )
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
                 }
 
                 override fun onCapabilitiesChanged(
                     network: Network,
                     networkCapabilities: NetworkCapabilities
                 ) {
+                    val eventTimeMs = System.currentTimeMillis()
+                    val resolved = resolveWifiFromCallback(cm, network, networkCapabilities)
+                    val platformHandle = network.networkHandle.toString()
+
+                    val pendingAvailableTimeMs: Long?
                     synchronized(lock) {
-                        activeWifiNetworks[network] = networkCapabilities
-                        latestWifiNetwork = network
-                        latestWifiCapabilities = networkCapabilities
+                        if (pendingDefaultNetworkHandle == platformHandle) {
+                            pendingAvailableTimeMs = pendingDefaultNetworkTimeMs
+                            pendingDefaultNetworkHandle = null
+                            pendingDefaultNetworkTimeMs = 0L
+                        } else {
+                            pendingAvailableTimeMs = null
+                        }
+                        latestWifiNetwork = resolved?.first
+                        latestWifiCapabilities = resolved?.second
                     }
-                    syncAsync(appCtx, networkCapabilities)
+
+                    if (resolved != null) {
+                        val routerSig = WifiSsidResolver.extractRouterSignature(cm, resolved.first)
+                        val optionalSsid = extractOptionalSsid(appCtx, resolved.second)
+                        if (pendingAvailableTimeMs != null) {
+                            scope.launch {
+                                try {
+                                    WifiSsidTrackerEngine.getInstance(appCtx).onPlatformNetworkAvailable(
+                                        context = appCtx,
+                                        platformNetworkHandle = platformHandle,
+                                        routerSignature = routerSig,
+                                        optionalSsid = optionalSsid,
+                                        timestampMs = pendingAvailableTimeMs
+                                    )
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                try {
+                                    WifiSsidTrackerEngine.getInstance(appCtx).onPlatformCapabilitiesChanged(
+                                        context = appCtx,
+                                        platformNetworkHandle = platformHandle,
+                                        routerSignature = routerSig,
+                                        optionalSsid = optionalSsid,
+                                        timestampMs = eventTimeMs
+                                    )
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    } else {
+                        scope.launch {
+                            try {
+                                WifiSsidTrackerEngine.getInstance(appCtx).onPlatformDefaultNetworkNonWifi(
+                                    context = appCtx,
+                                    timestampMs = pendingAvailableTimeMs ?: eventTimeMs
+                                )
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
                 }
 
                 override fun onLost(network: Network) {
-                    val remaining = synchronized(lock) {
-                        activeWifiNetworks.remove(network)
-                        val last = activeWifiNetworks.entries.lastOrNull()
-                        latestWifiNetwork = last?.key
-                        latestWifiCapabilities = last?.value
-                        last?.value
+                    val eventTimeMs = System.currentTimeMillis()
+                    val platformHandle = network.networkHandle.toString()
+                    synchronized(lock) {
+                        if (pendingDefaultNetworkHandle == platformHandle) {
+                            pendingDefaultNetworkHandle = null
+                            pendingDefaultNetworkTimeMs = 0L
+                        }
+                        if (latestWifiNetwork == network || cm.activeNetwork == null) {
+                            latestWifiNetwork = null
+                            latestWifiCapabilities = null
+                        }
                     }
-                    syncAsync(appCtx, remaining)
+                    scope.launch {
+                        try {
+                            WifiSsidTrackerEngine.getInstance(appCtx).onPlatformNetworkLost(
+                                context = appCtx,
+                                platformNetworkHandle = platformHandle,
+                                timestampMs = eventTimeMs
+                            )
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             }
 
-            val request = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-
             try {
-                cm.registerNetworkCallback(request, callback)
+                cm.registerDefaultNetworkCallback(callback)
                 networkCallback = callback
                 isRegistered = true
             } catch (_: Throwable) {
@@ -94,15 +196,23 @@ object WifiBackgroundTracker {
         }
     }
 
-    private fun syncAsync(context: Context, caps: NetworkCapabilities?) {
-        scope.launch {
-            try {
-                WifiSsidTrackerEngine.getInstance(context).syncCurrentState(
-                    context = context,
-                    capabilitiesOverride = caps
-                )
-            } catch (_: Throwable) {
-            }
+    private fun resolveWifiFromCallback(
+        cm: ConnectivityManager,
+        network: Network,
+        caps: NetworkCapabilities?
+    ): Pair<Network, NetworkCapabilities>? {
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            return network to caps
         }
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+            return WifiSsidResolver.findActiveWifiNetwork(cm)
+        }
+        return null
+    }
+
+    private fun extractOptionalSsid(context: Context, caps: NetworkCapabilities): String? {
+        if (!WifiSsidResolver.hasSsidPermission(context)) return null
+        return WifiSsidResolver.extractSsidFromCapabilities(caps)
+            ?: WifiSsidResolver.extractSsidFromWifiManager(context)
     }
 }

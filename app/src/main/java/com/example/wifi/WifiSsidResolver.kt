@@ -220,9 +220,6 @@ object WifiSsidResolver {
         val preservedSsid = if (rawResolvedSsid == null) {
             knownSsidOverride?.takeIf { it.isNotBlank() }
                 ?: checkpointStore?.getResolvedSsidForNetwork(netId)
-                ?: checkpointStore?.readCheckpoint()?.activeSsid?.takeIf {
-                    it.isNotBlank() && it != context.getString(R.string.wifi_connected_generic) && netId.isEmpty()
-                }
         } else {
             null
         }
@@ -234,10 +231,8 @@ object WifiSsidResolver {
             WifiSsidAccessStatus.GRANTED
         }
 
-        // Preserve the known SSID for this active connection if Android redacts it in background
-        val effectiveSsid = rawResolvedSsid
-            ?: preservedSsid
-            ?: context.getString(R.string.wifi_connected_generic)
+        // Return null when unresolved so we never create placeholder "Wi-Fi Network" rows.
+        val effectiveSsid = rawResolvedSsid ?: preservedSsid
 
         return ActiveWifiSnapshot(
             isWifiConnected = true,
@@ -245,6 +240,34 @@ object WifiSsidResolver {
             accessStatus = accessStatus,
             wifiCounterBytes = counter
         )
+    }
+
+    fun findActiveWifiNetwork(cm: ConnectivityManager?): Pair<android.net.Network, NetworkCapabilities>? {
+        if (cm == null) return null
+        val activeNetwork = cm.activeNetwork
+        val activeCaps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (activeNetwork != null && activeCaps != null && activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            return activeNetwork to activeCaps
+        }
+        val activeIsVpnOrNull = activeCaps == null || activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        if (!activeIsVpnOrNull) return null
+
+        @Suppress("DEPRECATION")
+        val candidateNetworks = cm.allNetworks
+        var fallback: Pair<android.net.Network, NetworkCapabilities>? = null
+        for (net in candidateNetworks) {
+            val caps = cm.getNetworkCapabilities(net) ?: continue
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            ) {
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    return net to caps
+                } else if (fallback == null) {
+                    fallback = net to caps
+                }
+            }
+        }
+        return fallback
     }
 
     data class WifiConnectivitySnapshot(

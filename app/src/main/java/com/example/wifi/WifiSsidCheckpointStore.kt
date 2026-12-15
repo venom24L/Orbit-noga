@@ -21,6 +21,20 @@ data class ManualWifiSessionState(
     val isPendingUnassignedSwitch: Boolean = false
 )
 
+data class OpenWifiSession(
+    val isOpen: Boolean = false,
+    val sessionDate: String = "",
+    val platformNetworkHandle: String = "",
+    val routerSignature: String = "",
+    val resolvedName: String = "",
+    val isNamePending: Boolean = false,
+    val startMs: Long = 0L,
+    val lastSampleMs: Long = 0L,
+    val lastTrafficMs: Long = 0L,
+    val lastCounterBytes: Long = -1L,
+    val accumulatedBytes: Long = 0L
+)
+
 class WifiSsidCheckpointStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(
@@ -47,6 +61,62 @@ class WifiSsidCheckpointStore(context: Context) {
             .putLong(KEY_LAST_ELAPSED_REALTIME_MS, checkpoint.lastElapsedRealtimeMs)
             .putLong(KEY_NSM_ANCHOR_TODAY_BYTES, checkpoint.nsmAnchorTodayBytes)
             .putLong(KEY_TRACKED_AT_NSM_ANCHOR_BYTES, checkpoint.trackedAtNsmAnchorBytes)
+            .commit()
+    }
+
+    fun readOpenSession(): OpenWifiSession {
+        return OpenWifiSession(
+            isOpen = prefs.getBoolean(KEY_OPEN_IS_OPEN, false),
+            sessionDate = prefs.getString(KEY_OPEN_DATE, "") ?: "",
+            platformNetworkHandle = prefs.getString(KEY_OPEN_NET_HANDLE, "") ?: "",
+            routerSignature = prefs.getString(KEY_OPEN_ROUTER_SIG, "") ?: "",
+            resolvedName = prefs.getString(KEY_OPEN_RESOLVED_NAME, "") ?: "",
+            isNamePending = prefs.getBoolean(KEY_OPEN_NAME_PENDING, false),
+            startMs = prefs.getLong(KEY_OPEN_START_MS, 0L),
+            lastSampleMs = prefs.getLong(KEY_OPEN_LAST_SAMPLE_MS, 0L),
+            lastTrafficMs = prefs.getLong(KEY_OPEN_LAST_TRAFFIC_MS, 0L),
+            lastCounterBytes = prefs.getLong(KEY_OPEN_LAST_COUNTER_BYTES, -1L),
+            accumulatedBytes = prefs.getLong(KEY_OPEN_ACCUMULATED_BYTES, 0L)
+        )
+    }
+
+    fun writeOpenSession(session: OpenWifiSession) {
+        prefs.edit()
+            .putBoolean(KEY_OPEN_IS_OPEN, session.isOpen)
+            .putString(KEY_OPEN_DATE, session.sessionDate)
+            .putString(KEY_OPEN_NET_HANDLE, session.platformNetworkHandle)
+            .putString(KEY_OPEN_ROUTER_SIG, session.routerSignature)
+            .putString(KEY_OPEN_RESOLVED_NAME, session.resolvedName)
+            .putBoolean(KEY_OPEN_NAME_PENDING, session.isNamePending)
+            .putLong(KEY_OPEN_START_MS, session.startMs)
+            .putLong(KEY_OPEN_LAST_SAMPLE_MS, session.lastSampleMs)
+            .putLong(KEY_OPEN_LAST_TRAFFIC_MS, session.lastTrafficMs)
+            .putLong(KEY_OPEN_LAST_COUNTER_BYTES, session.lastCounterBytes)
+            .putLong(KEY_OPEN_ACCUMULATED_BYTES, session.accumulatedBytes.coerceAtLeast(0L))
+            .commit()
+    }
+
+    fun clearOpenSession() {
+        writeOpenSession(OpenWifiSession(isOpen = false))
+    }
+
+    fun saveLastUnknownSignature(date: String, routerSignature: String) {
+        if (date.isBlank() || routerSignature.isBlank()) return
+        prefs.edit()
+            .putString(KEY_LAST_UNKNOWN_DATE, date)
+            .putString(KEY_LAST_UNKNOWN_SIG, routerSignature)
+            .commit()
+    }
+
+    fun getLastUnknownSignatureForDate(date: String): String {
+        val savedDate = prefs.getString(KEY_LAST_UNKNOWN_DATE, "") ?: ""
+        return if (savedDate == date) prefs.getString(KEY_LAST_UNKNOWN_SIG, "") ?: "" else ""
+    }
+
+    fun clearLastUnknownSignature() {
+        prefs.edit()
+            .remove(KEY_LAST_UNKNOWN_DATE)
+            .remove(KEY_LAST_UNKNOWN_SIG)
             .commit()
     }
 
@@ -80,6 +150,7 @@ class WifiSsidCheckpointStore(context: Context) {
             .putString(KEY_ACTIVE_SSID, "")
             .putLong(KEY_LAST_ELAPSED_REALTIME_MS, 0L)
             .putString(KEY_LAST_NETWORK_HANDLE, "")
+            .putLong(KEY_OPEN_LAST_COUNTER_BYTES, -1L)
             .remove(KEY_LAST_NETWORK_ID)
             .remove(KEY_LAST_RESOLVED_SSID)
             .commit()
@@ -137,6 +208,21 @@ class WifiSsidCheckpointStore(context: Context) {
         private const val KEY_LAST_RESOLVED_SSID = "last_resolved_ssid"
         private const val KEY_TRACKER_ENABLED = "tracker_enabled"
         private const val KEY_SSID_PERM_REQUESTED = "ssid_perm_requested"
+
+        private const val KEY_OPEN_IS_OPEN = "open_session_is_open"
+        private const val KEY_OPEN_DATE = "open_session_date"
+        private const val KEY_OPEN_NET_HANDLE = "open_session_net_handle"
+        private const val KEY_OPEN_ROUTER_SIG = "open_session_router_sig"
+        private const val KEY_OPEN_RESOLVED_NAME = "open_session_resolved_name"
+        private const val KEY_OPEN_NAME_PENDING = "open_session_name_pending"
+        private const val KEY_OPEN_START_MS = "open_session_start_ms"
+        private const val KEY_OPEN_LAST_SAMPLE_MS = "open_session_last_sample_ms"
+        private const val KEY_OPEN_LAST_TRAFFIC_MS = "open_session_last_traffic_ms"
+        private const val KEY_OPEN_LAST_COUNTER_BYTES = "open_session_last_counter_bytes"
+        private const val KEY_OPEN_ACCUMULATED_BYTES = "open_session_accumulated_bytes"
+
+        private const val KEY_LAST_UNKNOWN_DATE = "last_unknown_date"
+        private const val KEY_LAST_UNKNOWN_SIG = "last_unknown_sig"
 
         private const val KEY_MANUAL_SELECTED_NETWORK = "manual_selected_network"
         private const val KEY_SESSION_NETWORK = "manual_session_network"

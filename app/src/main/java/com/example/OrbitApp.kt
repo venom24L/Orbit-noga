@@ -6,6 +6,10 @@ import android.content.Context
 import android.os.Build
 import com.example.ocr.OcrManager
 import com.example.shortcut.ShortcutNotificationManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Application subclass for Orbit.
@@ -34,7 +38,15 @@ class OrbitApp : Application() {
         } catch (_: Throwable) {
         }
 
-        // Attach silent, notification-free Wi-Fi connectivity observer
-        com.example.wifi.WifiBackgroundTracker.registerIfNeeded(this)
+        // Recover any previously open Wi-Fi session at its last sample time and register connectivity observer
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+        ).launch {
+            try {
+                com.example.wifi.WifiSsidTrackerEngine.getInstance(this@OrbitApp).recoverOnAppStart()
+            } catch (_: Throwable) {
+            }
+            com.example.wifi.WifiBackgroundTracker.registerIfNeeded(this@OrbitApp)
+        }
     }
 }

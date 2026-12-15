@@ -135,7 +135,12 @@ class ShortcutNotificationTest {
 
     @Test
     fun `multiple shortcuts create group summary notification`() {
-        val summaryNotification = ShortcutNotificationManager.buildSummaryNotification(context, activeCount = 3)
+        val items = listOf(
+            ShortcutNotificationPreferences.createNewShortcut(context, "com.app.one", "App One"),
+            ShortcutNotificationPreferences.createNewShortcut(context, "com.app.two", "App Two"),
+            ShortcutNotificationPreferences.createNewShortcut(context, "com.app.three", "App Three")
+        )
+        val summaryNotification = ShortcutNotificationManager.buildSummaryNotification(context, activeShortcuts = items)
         assertNotNull(summaryNotification)
         assertEquals(ShortcutNotificationManager.GROUP_KEY_SHORTCUTS, summaryNotification.group)
         assertTrue(

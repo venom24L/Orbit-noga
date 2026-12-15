@@ -26,6 +26,44 @@ interface WifiSsidUsageDao {
     suspend fun insertOrReplace(entry: WifiSsidDailyUsage)
 
     @Transaction
+    suspend fun recordSessionTraffic(
+        date: String,
+        ssid: String,
+        deltaBytes: Long,
+        sessionStartMs: Long,
+        trafficTimestampMs: Long
+    ) {
+        val safeDelta = deltaBytes.coerceAtLeast(0L)
+        if (safeDelta <= 0L || ssid.isBlank()) return
+        val existing = getRow(date, ssid)
+        val candidateFirst = if (sessionStartMs > 0L) minOf(sessionStartMs, trafficTimestampMs) else trafficTimestampMs
+        if (existing == null) {
+            insertOrReplace(
+                WifiSsidDailyUsage(
+                    date = date,
+                    ssid = ssid,
+                    bytesUsed = safeDelta,
+                    firstActiveTimeMs = candidateFirst,
+                    lastActiveTimeMs = trafficTimestampMs
+                )
+            )
+        } else {
+            val firstTime = if (existing.firstActiveTimeMs > 0L) {
+                minOf(existing.firstActiveTimeMs, candidateFirst)
+            } else {
+                candidateFirst
+            }
+            insertOrReplace(
+                existing.copy(
+                    bytesUsed = existing.bytesUsed + safeDelta,
+                    firstActiveTimeMs = firstTime,
+                    lastActiveTimeMs = maxOf(existing.lastActiveTimeMs, trafficTimestampMs)
+                )
+            )
+        }
+    }
+
+    @Transaction
     suspend fun recordDelta(
         date: String,
         ssid: String,
@@ -33,6 +71,7 @@ interface WifiSsidUsageDao {
         timestampMs: Long
     ) {
         val safeDelta = deltaBytes.coerceAtLeast(0L)
+        if (safeDelta <= 0L || ssid.isBlank()) return
         val existing = getRow(date, ssid)
         if (existing == null) {
             insertOrReplace(
@@ -59,6 +98,41 @@ interface WifiSsidUsageDao {
             )
         }
     }
+
+    @Transaction
+    suspend fun mergeRows(
+        date: String,
+        fromSsid: String,
+        toSsid: String
+    ): Long {
+        if (fromSsid.isBlank() || toSsid.isBlank() || fromSsid == toSsid) return 0L
+        val source = getRow(date, fromSsid) ?: return 0L
+        deleteRow(date, fromSsid)
+        if (source.bytesUsed <= 0L) return 0L
+        val dest = getRow(date, toSsid)
+        if (dest == null) {
+            insertOrReplace(source.copy(ssid = toSsid))
+        } else {
+            val firstTime = when {
+                dest.firstActiveTimeMs > 0L && source.firstActiveTimeMs > 0L ->
+                    minOf(dest.firstActiveTimeMs, source.firstActiveTimeMs)
+                dest.firstActiveTimeMs > 0L -> dest.firstActiveTimeMs
+                else -> source.firstActiveTimeMs
+            }
+            val lastTime = maxOf(dest.lastActiveTimeMs, source.lastActiveTimeMs)
+            insertOrReplace(
+                dest.copy(
+                    bytesUsed = dest.bytesUsed + source.bytesUsed,
+                    firstActiveTimeMs = firstTime,
+                    lastActiveTimeMs = lastTime
+                )
+            )
+        }
+        return source.bytesUsed
+    }
+
+    @Query("DELETE FROM wifi_ssid_daily_usage WHERE bytesUsed <= 0")
+    suspend fun deleteZeroByteRows()
 
     @Query("DELETE FROM wifi_ssid_daily_usage WHERE date = :date AND ssid = :ssid")
     suspend fun deleteRow(date: String, ssid: String)

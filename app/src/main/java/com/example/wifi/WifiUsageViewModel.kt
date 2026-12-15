@@ -87,7 +87,8 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         hasUsageAccessFlow,
         appUsageFilterFlow,
         appUsageListFlow,
-        isLoadingAppUsageFlow
+        isLoadingAppUsageFlow,
+        WifiSsidTrackerEngine.openSessionFlow
     ) { values ->
         val date = values[0] as String
         @Suppress("UNCHECKED_CAST")
@@ -103,11 +104,20 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         val rawApps = values[8] as List<AppNetworkUsageItem>
         val apps = AppNetworkUsageRepository.applyFilter(getApplication(), rawApps, appFilter)
         val isLoadingApps = values[9] as Boolean
+        val openSession = values[10] as OpenWifiSession
 
         val unassignedRow = rows.firstOrNull { it.ssid == WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
-        val unassignedBytes = unassignedRow?.bytesUsed ?: 0L
+        val pendingSessionBytes = if (openSession.isOpen && openSession.isNamePending && openSession.sessionDate == date) {
+            openSession.accumulatedBytes
+        } else {
+            0L
+        }
+        val unassignedBytes = (unassignedRow?.bytesUsed ?: 0L) + pendingSessionBytes
         val regularRowsByName = rows
-            .filter { it.ssid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
+            .filter {
+                it.ssid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL &&
+                    it.bytesUsed > 0L
+            }
             .associateBy { it.ssid }
         val manualProfilesByName = manualProfiles.associateBy { it.name }
 
@@ -117,10 +127,10 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         val activeSelectedName = when {
-            !engineActiveSsid.isNullOrBlank() && engineActiveSsid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL -> engineActiveSsid
-            sessionState.selectedNetwork.isNotBlank() &&
-                !sessionState.isPendingUnassignedSwitch &&
-                allNetworkNames.contains(sessionState.selectedNetwork) -> sessionState.selectedNetwork
+            openSession.isOpen && !openSession.isNamePending && openSession.resolvedName.isNotBlank() ->
+                openSession.resolvedName
+            !engineActiveSsid.isNullOrBlank() &&
+                engineActiveSsid != WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL -> engineActiveSsid
             else -> null
         }
 
@@ -143,10 +153,18 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
             val manualProfile = manualProfilesByName[name]
             val isActive = name == activeSelectedName
             val bytes = usageRow?.bytesUsed ?: 0L
+            val firstMs = when {
+                isActive && openSession.isOpen && openSession.startMs > 0L && usageRow != null && usageRow.firstActiveTimeMs > 0L ->
+                    minOf(usageRow.firstActiveTimeMs, openSession.startMs)
+                isActive && openSession.isOpen && openSession.startMs > 0L -> openSession.startMs
+                usageRow != null -> usageRow.firstActiveTimeMs
+                else -> 0L
+            }
+            val lastMs = usageRow?.lastActiveTimeMs ?: 0L
             val timeRange = when {
-                usageRow != null && usageRow.firstActiveTimeMs > 0L -> formatActiveRange(
-                    firstMs = usageRow.firstActiveTimeMs,
-                    lastMs = usageRow.lastActiveTimeMs,
+                firstMs > 0L -> formatActiveRange(
+                    firstMs = firstMs,
+                    lastMs = lastMs,
                     isActive = isActive,
                     nowLabel = nowLabel,
                     readyLabel = readyLabel,
@@ -425,11 +443,10 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
             val startStr = timeFormatter.format(Instant.ofEpochMilli(firstMs).atZone(zone))
             return if (isActive) {
                 nowRangeProvider?.invoke(startStr) ?: "$startStr - $nowLabel"
-            } else if (lastMs > 0L) {
-                val endStr = timeFormatter.format(Instant.ofEpochMilli(lastMs).atZone(zone))
-                "$startStr - $endStr"
             } else {
-                startStr
+                val effectiveEndMs = if (lastMs >= firstMs) lastMs else firstMs
+                val endStr = timeFormatter.format(Instant.ofEpochMilli(effectiveEndMs).atZone(zone))
+                "$startStr - $endStr"
             }
         }
     }
