@@ -1,14 +1,28 @@
 package com.example.shortcut
 
-import android.content.Context
-import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -18,17 +32,54 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +91,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.AppCache
 import com.example.AppInfo
 import com.example.R
+import com.example.ui.components.OrbitEmptyStateCard
+import com.example.ui.components.OrbitRadii
+import com.example.ui.components.OrbitScreenHeader
+import com.example.ui.components.OrbitSectionCard
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -48,17 +106,6 @@ enum class PreviewDisplayMode {
     EXPANDED
 }
 
-/**
- * Screen for managing multiple custom shortcut notifications and configuring individual shortcuts.
- * Features a standard, system-compliant notification architecture:
- * 1. Target app's own launcher icon as setLargeIcon().
- * 2. Accent color extraction via Palette (setColor + setColorized).
- * 3. Orbit monochrome small icon.
- * 4. Dynamic title/body content.
- * 5. Action buttons (Open, Remove).
- * 6. Configurable ongoing persistence.
- * 7. System notification shade grouping.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShortcutNotificationScreen(
@@ -68,18 +115,13 @@ fun ShortcutNotificationScreen(
     isEmbedded: Boolean = false
 ) {
     val context = LocalContext.current
-    val containerBg = Color(0xFF0D1220)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
 
-    // Load all saved shortcuts from persistence
     var allShortcuts by remember { mutableStateOf(ShortcutNotificationPreferences.getAllShortcuts(context)) }
-
-    // Currently editing shortcut: null means we are viewing the list of all shortcuts
     var editingShortcut by remember { mutableStateOf<ShortcutItem?>(null) }
-
-    // Dialog state for deleting a shortcut
     var shortcutToDelete by remember { mutableStateOf<ShortcutItem?>(null) }
 
-    // Cache of installed apps
     var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -106,7 +148,7 @@ fun ShortcutNotificationScreen(
         } else {
             Modifier
                 .fillMaxSize()
-                .background(containerBg)
+                .background(cs.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
         }
@@ -203,7 +245,6 @@ fun ShortcutNotificationScreen(
             )
         }
 
-        // Confirmation dialog for deleting a shortcut
         if (shortcutToDelete != null) {
             val item = shortcutToDelete!!
             AlertDialog(
@@ -211,14 +252,15 @@ fun ShortcutNotificationScreen(
                 title = {
                     Text(
                         text = stringResource(R.string.shortcut_notif_delete_confirm_title),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface
                     )
                 },
                 text = {
                     Text(
                         text = stringResource(R.string.shortcut_notif_delete_confirm_desc),
-                        color = Color(0xFFEEF0F6)
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant
                     )
                 },
                 confirmButton = {
@@ -230,26 +272,38 @@ fun ShortcutNotificationScreen(
                             shortcutToDelete = null
                             Toast.makeText(context, context.getString(R.string.shortcut_notif_deleted_toast), Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ext.statusDanger,
+                            contentColor = Color.White
+                        )
                     ) {
-                        Text(stringResource(R.string.shortcut_notif_delete), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(R.string.shortcut_notif_delete),
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { shortcutToDelete = null }) {
-                        Text(stringResource(R.string.cancel), color = Color(0xFF5A6178))
+                    TextButton(
+                        onClick = { shortcutToDelete = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.cancel),
+                            color = cs.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 },
-                containerColor = Color(0xFF151D33),
-                shape = RoundedCornerShape(18.dp)
+                containerColor = cs.surfaceContainerHighest,
+                shape = RoundedCornerShape(OrbitRadii.cardLarge)
             )
         }
     }
 }
 
-/**
- * List overview of all created shortcut notifications.
- */
 @Composable
 private fun ShortcutsListContent(
     shortcuts: List<ShortcutItem>,
@@ -265,10 +319,12 @@ private fun ShortcutsListContent(
     onDeleteShortcut: (ShortcutItem) -> Unit
 ) {
     val scrollState = rememberScrollState()
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
-    val cardBg = Color(0xFF151D33)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val accent = cs.primary
+    val inkLight = cs.onSurface
+    val inkDim = cs.onSurfaceVariant
 
     val validShortcuts = shortcuts.filter { it.packageName.isNotBlank() }
     val activeCount = validShortcuts.count { it.isEnabled }
@@ -283,76 +339,56 @@ private fun ShortcutsListContent(
         if (!isEmbedded) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Header Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.shortcut_notif_track),
-                        color = signalOrange,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.shortcut_notif_manage_title),
-                        color = inkLight,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                if (onDismiss != null) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.clear),
-                            tint = inkLight
-                        )
+            OrbitScreenHeader(
+                eyebrow = stringResource(R.string.shortcut_notif_track),
+                title = stringResource(R.string.shortcut_notif_manage_title),
+                eyebrowColor = accent,
+                trailing = if (onDismiss != null) {
+                    {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.control))
+                                .background(ext.cardElevated)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.clear),
+                                tint = inkLight
+                            )
+                        }
                     }
-                }
-            }
+                } else null
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
         }
 
         // Notification Permission Warning Card
         if (!isNotificationPermissionGranted) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onRequestNotificationPermission() },
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1B12)),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(signalOrange.copy(alpha = 0.6f), signalOrange.copy(alpha = 0.2f))))
+            OrbitSectionCard(
+                modifier = Modifier.clickable { onRequestNotificationPermission() },
+                containerColor = ext.statusWarning.copy(alpha = if (ext.isDark) 0.14f else 0.10f),
+                borderColor = ext.statusWarning.copy(alpha = 0.55f),
+                cornerRadius = OrbitRadii.cardMedium,
+                contentPadding = PaddingValues(16.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(signalOrange.copy(alpha = 0.2f)),
+                            .background(ext.statusWarning.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = signalOrange,
+                            tint = ext.statusWarning,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -362,23 +398,23 @@ private fun ShortcutsListContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.shortcut_notif_permission_required_title),
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            color = inkLight,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.shortcut_notif_permission_required_desc),
-                            color = Color(0xFFD4BBA5),
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
+                            color = inkDim,
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
 
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = signalOrange
+                        tint = ext.statusWarning,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -392,48 +428,56 @@ private fun ShortcutsListContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = stringResource(R.string.shortcut_notif_section_header),
                     color = inkDim,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = rtlSafeLetterSpacing(0.9.sp, layoutDirection)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (activeCount > 0) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (activeCount > 0) accent.copy(alpha = 0.14f) else ext.cardElevated)
+                        .border(1.dp, if (activeCount > 0) accent.copy(alpha = 0.4f) else ext.borderSubtle, RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.shortcut_notif_count_summary, activeCount, validShortcuts.size),
-                        color = if (activeCount > 0) signalOrange else inkDim,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        color = if (activeCount > 0) accent else inkDim,
+                        style = OrbitNumericStyles.metricCompact
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Button(
                 onClick = onAddNewShortcut,
-                colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = cs.onPrimary
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = Color.White
+                    modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.shortcut_notif_add_btn),
-                    color = Color.White,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.labelLarge
                 )
             }
         }
@@ -441,76 +485,18 @@ private fun ShortcutsListContent(
         Spacer(modifier = Modifier.height(14.dp))
 
         if (validShortcuts.isEmpty()) {
-            // Empty State
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .clip(CircleShape)
-                            .background(signalOrange.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddCircleOutline,
-                            contentDescription = null,
-                            tint = signalOrange,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.shortcut_notif_empty_title),
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.shortcut_notif_empty_desc),
-                        color = inkDim,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Button(
-                        onClick = onAddNewShortcut,
-                        colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(0.8f)
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.shortcut_notif_btn_create_first),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            OrbitEmptyStateCard(
+                icon = Icons.Default.AddCircleOutline,
+                title = stringResource(R.string.shortcut_notif_empty_title),
+                description = stringResource(R.string.shortcut_notif_empty_desc),
+                iconTint = accent,
+                primaryActionLabel = stringResource(R.string.shortcut_notif_btn_create_first),
+                onPrimaryAction = onAddNewShortcut
+            )
         } else {
-            // List of created shortcut cards
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 validShortcuts.forEach { shortcut ->
                     val appInfo = remember(shortcut.packageName, installedApps) {
@@ -520,7 +506,7 @@ private fun ShortcutsListContent(
                     ShortcutItemCard(
                         shortcut = shortcut,
                         appInfo = appInfo,
-                        accentColor = signalOrange,
+                        accentColor = accent,
                         isNotificationPermissionGranted = isNotificationPermissionGranted,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onToggle = { enabled -> onToggleShortcut(shortcut, enabled) },
@@ -536,9 +522,6 @@ private fun ShortcutsListContent(
     }
 }
 
-/**
- * Individual card representation in the Shortcuts list.
- */
 @Composable
 private fun ShortcutItemCard(
     shortcut: ShortcutItem,
@@ -551,23 +534,26 @@ private fun ShortcutItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val inkDim = Color(0xFF5A6178)
-    val cardBg = Color(0xFF151D33)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val inkDim = cs.onSurfaceVariant
     val context = LocalContext.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
             .clickable { onEdit() }
             .animateContentSize(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = CardDefaults.outlinedCardBorder().copy(
+        shape = RoundedCornerShape(OrbitRadii.cardMedium),
+        colors = CardDefaults.cardColors(containerColor = cs.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (ext.isDark) 0.dp else 2.dp),
+        border = BorderStroke(
+            width = 1.dp,
             brush = Brush.horizontalGradient(
-                if (shortcut.isLocked) listOf(Color(0xFFFF3333).copy(alpha = 0.4f), Color(0xFFFF3333).copy(alpha = 0.15f))
-                else if (shortcut.isEnabled) listOf(accentColor.copy(alpha = 0.4f), Color.White.copy(alpha = 0.08f))
-                else listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
+                if (shortcut.isLocked) listOf(ext.statusDanger.copy(alpha = 0.55f), ext.statusDanger.copy(alpha = 0.20f))
+                else if (shortcut.isEnabled) listOf(accentColor.copy(alpha = 0.5f), ext.borderSubtle)
+                else listOf(ext.borderSubtle, ext.borderSubtle)
             )
         )
     ) {
@@ -579,22 +565,21 @@ private fun ShortcutItemCard(
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // App Icon Slot
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(OrbitRadii.control))
                             .background(
-                                if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.15f)
-                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.15f)
-                                else Color.White.copy(alpha = 0.05f)
+                                if (shortcut.isLocked) ext.statusDanger.copy(alpha = 0.14f)
+                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.14f)
+                                else ext.cardElevated
                             )
                             .border(
                                 1.dp,
-                                if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.35f)
-                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.3f)
-                                else Color.White.copy(alpha = 0.1f),
-                                RoundedCornerShape(12.dp)
+                                if (shortcut.isLocked) ext.statusDanger.copy(alpha = 0.35f)
+                                else if (shortcut.isEnabled) accentColor.copy(alpha = 0.35f)
+                                else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.control)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -608,7 +593,7 @@ private fun ShortcutItemCard(
                             Icon(
                                 imageVector = Icons.Default.Apps,
                                 contentDescription = null,
-                                tint = if (shortcut.isLocked) Color(0xFFFF5252) else if (shortcut.isEnabled) accentColor else inkDim,
+                                tint = if (shortcut.isLocked) ext.statusDanger else if (shortcut.isEnabled) accentColor else inkDim,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -616,7 +601,6 @@ private fun ShortcutItemCard(
 
                     Spacer(modifier = Modifier.width(14.dp))
 
-                    // Titles & Subtitles
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -626,8 +610,8 @@ private fun ShortcutItemCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = shortcut.displayTitle(context),
-                                color = if (shortcut.isLocked) Color(0xFFFF7272) else if (shortcut.isEnabled) Color.White else inkDim,
-                                fontSize = 15.sp,
+                                color = if (shortcut.isLocked) ext.statusDanger else if (shortcut.isEnabled) cs.onSurface else inkDim,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -636,18 +620,17 @@ private fun ShortcutItemCard(
 
                             Spacer(modifier = Modifier.width(6.dp))
 
-                            // Notification ID tag
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    .background(ext.cardElevated)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "#${shortcut.notificationId}",
                                     color = inkDim,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = OrbitNumericStyles.metricCompact,
+                                    fontSize = 10.sp
                                 )
                             }
                         }
@@ -656,37 +639,40 @@ private fun ShortcutItemCard(
 
                         Text(
                             text = if (shortcut.isLocked) stringResource(R.string.shortcut_locked_desc) else shortcut.displayBody(context),
-                            color = if (shortcut.isLocked) Color(0xFFFF7272).copy(alpha = 0.85f) else inkDim,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
+                            color = if (shortcut.isLocked) ext.statusDanger.copy(alpha = 0.85f) else inkDim,
+                            style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
-                    // Activation Controls: Lock Button (Kill) + Switch
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         IconButton(
                             onClick = { onToggleLock(!shortcut.isLocked) },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (shortcut.isLocked) Color(0xFFFF3333).copy(alpha = 0.2f)
-                                    else Color.White.copy(alpha = 0.05f)
-                                )
+                            modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                         ) {
-                            Icon(
-                                imageVector = if (shortcut.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                                contentDescription = if (shortcut.isLocked) stringResource(R.string.shortcut_unlock) else stringResource(R.string.shortcut_lock),
-                                tint = if (shortcut.isLocked) Color(0xFFFF5252) else inkDim,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (shortcut.isLocked) ext.statusDanger.copy(alpha = 0.18f)
+                                        else ext.cardElevated
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (shortcut.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    contentDescription = if (shortcut.isLocked) stringResource(R.string.shortcut_unlock) else stringResource(R.string.shortcut_lock),
+                                    tint = if (shortcut.isLocked) ext.statusDanger else inkDim,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         Switch(
@@ -707,8 +693,8 @@ private fun ShortcutItemCard(
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
                                 checkedTrackColor = accentColor,
-                                uncheckedThumbColor = if (shortcut.isLocked) Color(0xFF5A6178) else inkDim,
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                                uncheckedThumbColor = inkDim,
+                                uncheckedTrackColor = ext.cardElevated
                             )
                         )
                     }
@@ -718,76 +704,77 @@ private fun ShortcutItemCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.02f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .background(ext.cardElevated.copy(alpha = 0.65f))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shortcut_notif_palette_accent),
-                                color = inkDim,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(ext.overlayCard)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shortcut_notif_palette_accent),
+                            color = inkDim,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp
+                        )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         TextButton(
                             onClick = onEdit,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = null,
                                 tint = accentColor,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.shortcut_notif_edit),
                                 color = accentColor,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
 
                         IconButton(
                             onClick = onDelete,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = stringResource(R.string.shortcut_notif_delete),
-                                tint = Color(0xFFFF5252).copy(alpha = 0.8f),
-                                modifier = Modifier.size(16.dp)
+                                tint = ext.statusDanger.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Slim accent stripe on the very left edge of the card when locked
+            // Slim accent stripe on the start edge of the card when locked (mirrors cleanly in RTL)
             if (shortcut.isLocked) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                ) {
+                Box(modifier = Modifier.matchParentSize()) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .fillMaxHeight()
                             .width(4.dp)
                             .background(
-                                Color(0xFFFF3333),
-                                shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
+                                ext.statusDanger,
+                                shape = RoundedCornerShape(
+                                    topStart = OrbitRadii.cardMedium,
+                                    bottomStart = OrbitRadii.cardMedium
+                                )
                             )
                     )
                 }
@@ -796,9 +783,6 @@ private fun ShortcutItemCard(
     }
 }
 
-/**
- * Detailed Configurator & Live Preview view for a single shortcut item.
- */
 @Composable
 private fun ShortcutEditorContent(
     initialItem: ShortcutItem,
@@ -812,11 +796,12 @@ private fun ShortcutEditorContent(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
-    val cardBg = Color(0xFF151D33)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val accent = cs.primary
+    val inkLight = cs.onSurface
+    val inkDim = cs.onSurfaceVariant
 
     var isEnabled by remember { mutableStateOf(initialItem.isEnabled) }
     var isLocked by remember { mutableStateOf(initialItem.isLocked) }
@@ -827,14 +812,12 @@ private fun ShortcutEditorContent(
     var customBody by remember { mutableStateOf(initialItem.body) }
     var selectedIconType by remember { mutableStateOf(initialItem.iconType) }
 
-    // Synchronize enabled state if notification permission is revoked
     LaunchedEffect(isNotificationPermissionGranted) {
         if (!isNotificationPermissionGranted && isEnabled) {
             isEnabled = false
         }
     }
 
-    // Listen for external shortcut updates (e.g. removed via notification shade action)
     LaunchedEffect(initialItem.id) {
         ShortcutNotificationPreferences.shortcutsUpdateEvent.collect { changedId ->
             if (changedId == initialItem.id || changedId == "ALL") {
@@ -894,9 +877,9 @@ private fun ShortcutEditorContent(
             IconButton(
                 onClick = onBackToList,
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(OrbitRadii.control))
+                    .background(ext.cardElevated)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -905,147 +888,148 @@ private fun ShortcutEditorContent(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.shortcut_notif_config_header, initialItem.notificationId),
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
+                    color = accent,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = rtlSafeLetterSpacing(1.0.sp, layoutDirection)
+                    )
                 )
                 Text(
                     text = if (targetAppName.isNotBlank()) targetAppName else stringResource(R.string.shortcut_notif_title_screen),
                     color = inkLight,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Quick Top Save Button
             Button(
                 onClick = attemptSave,
-                colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = cs.onPrimary
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                Text(stringResource(R.string.save), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.save),
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         // Section 1: Activation Controls Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Enable Notification Row
-                Row(
+        OrbitSectionCard(contentPadding = PaddingValues(16.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(OrbitRadii.control))
+                    .clickable(enabled = !isNotificationPermissionGranted) {
+                        onRequestNotificationPermission()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.permission_notification_required),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isNotificationPermissionGranted) {
-                            onRequestNotificationPermission()
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.permission_notification_required),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(if (isEnabled && isNotificationPermissionGranted) accent.copy(alpha = 0.14f) else ext.cardElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (isEnabled && isNotificationPermissionGranted) accent else inkDim,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.shortcut_notif_enable_toggle),
+                        color = inkLight,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isLocked) stringResource(R.string.shortcut_locked_desc) else stringResource(R.string.shortcut_notif_enable_desc),
+                        color = if (isLocked) ext.statusDanger else inkDim,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        isLocked = !isLocked
+                        if (isLocked) {
+                            isEnabled = false
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (isEnabled && isNotificationPermissionGranted) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = if (isEnabled && isNotificationPermissionGranted) signalOrange else inkDim,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.shortcut_notif_enable_toggle),
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (isLocked) stringResource(R.string.shortcut_locked_desc) else stringResource(R.string.shortcut_notif_enable_desc),
-                            color = if (isLocked) Color(0xFFFF7272) else inkDim,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    // Lock button next to main activation switch
-                    IconButton(
-                        onClick = {
-                            isLocked = !isLocked
-                            if (isLocked) {
-                                isEnabled = false
-                            }
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isLocked) Color(0xFFFF3333).copy(alpha = 0.2f)
-                                else Color.White.copy(alpha = 0.05f)
-                            )
+                                if (isLocked) ext.statusDanger.copy(alpha = 0.18f)
+                                else ext.cardElevated
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                             contentDescription = if (isLocked) stringResource(R.string.shortcut_unlock) else stringResource(R.string.shortcut_lock),
-                            tint = if (isLocked) Color(0xFFFF5252) else inkDim,
+                            tint = if (isLocked) ext.statusDanger else inkDim,
                             modifier = Modifier.size(19.dp)
                         )
                     }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Switch(
-                        checked = isEnabled && isNotificationPermissionGranted && !isLocked,
-                        enabled = isNotificationPermissionGranted && !isLocked,
-                        onCheckedChange = { checked ->
-                            if (checked) {
-                                if (!isNotificationPermissionGranted) {
-                                    onRequestNotificationPermission()
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.permission_notification_required),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    isEnabled = false
-                                } else {
-                                    isEnabled = true
-                                }
-                            } else {
-                                isEnabled = false
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = signalOrange,
-                            uncheckedThumbColor = if (isLocked) Color(0xFF5A6178) else inkDim,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
-                        )
-                    )
                 }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Switch(
+                    checked = isEnabled && isNotificationPermissionGranted && !isLocked,
+                    enabled = isNotificationPermissionGranted && !isLocked,
+                    onCheckedChange = { checked ->
+                        if (checked) {
+                            if (!isNotificationPermissionGranted) {
+                                onRequestNotificationPermission()
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.permission_notification_required),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                isEnabled = false
+                            } else {
+                                isEnabled = true
+                            }
+                        } else {
+                            isEnabled = false
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = accent,
+                        uncheckedThumbColor = inkDim,
+                        uncheckedTrackColor = ext.cardElevated
+                    )
+                )
             }
         }
 
@@ -1057,64 +1041,67 @@ private fun ShortcutEditorContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = stringResource(R.string.shortcut_notif_live_preview_header),
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
+                    color = accent,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = rtlSafeLetterSpacing(1.0.sp, layoutDirection)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(ext.cardElevated)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.shortcut_notif_palette_colorized),
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        color = inkDim,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.5.sp
                     )
                 }
             }
 
-            // Mode Selector: Collapsed vs Expanded
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .padding(2.dp)
+                    .clip(RoundedCornerShape(OrbitRadii.badge))
+                    .background(ext.cardElevated)
+                    .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.badge))
+                    .padding(3.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (previewDisplayMode == PreviewDisplayMode.COLLAPSED) signalOrange else Color.Transparent)
+                        .background(if (previewDisplayMode == PreviewDisplayMode.COLLAPSED) accent else Color.Transparent)
                         .clickable { previewDisplayMode = PreviewDisplayMode.COLLAPSED }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.shortcut_notif_mode_collapsed),
-                        color = if (previewDisplayMode == PreviewDisplayMode.COLLAPSED) Color.White else inkDim,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        color = if (previewDisplayMode == PreviewDisplayMode.COLLAPSED) cs.onPrimary else inkDim,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (previewDisplayMode == PreviewDisplayMode.EXPANDED) signalOrange else Color.Transparent)
+                        .background(if (previewDisplayMode == PreviewDisplayMode.EXPANDED) accent else Color.Transparent)
                         .clickable { previewDisplayMode = PreviewDisplayMode.EXPANDED }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.shortcut_notif_mode_expanded),
-                        color = if (previewDisplayMode == PreviewDisplayMode.EXPANDED) Color.White else inkDim,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        color = if (previewDisplayMode == PreviewDisplayMode.EXPANDED) cs.onPrimary else inkDim,
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
             }
@@ -1122,7 +1109,6 @@ private fun ShortcutEditorContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Standard System Notification Preview Card
         NotificationLivePreviewCard(
             targetAppName = targetAppName,
             title = if (customTitle.isNotBlank()) customTitle else (if (targetAppName.isNotBlank()) stringResource(R.string.shortcut_open_app_format, targetAppName) else stringResource(R.string.shortcut_open_app_default)),
@@ -1130,7 +1116,7 @@ private fun ShortcutEditorContent(
             iconType = selectedIconType,
             isOngoing = isOngoing,
             currentAppInfo = currentAppInfo,
-            accentColor = signalOrange,
+            accentColor = accent,
             displayMode = previewDisplayMode,
             onRemoveClick = {
                 isEnabled = false
@@ -1144,39 +1130,33 @@ private fun ShortcutEditorContent(
             }
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         // Section 3: Target Application Selector
         Text(
             text = stringResource(R.string.shortcut_notif_target_app_header),
-            color = signalOrange,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
+            color = accent,
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = rtlSafeLetterSpacing(1.0.sp, layoutDirection)
+            ),
             modifier = Modifier.align(Alignment.Start)
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showAppPicker = true },
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))))
+        OrbitSectionCard(
+            modifier = Modifier.clickable { showAppPicker = true },
+            contentPadding = PaddingValues(16.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(signalOrange.copy(alpha = 0.15f)),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (currentAppInfo?.iconBitmap != null) {
@@ -1189,7 +1169,7 @@ private fun ShortcutEditorContent(
                         Icon(
                             imageVector = Icons.Default.Apps,
                             contentDescription = null,
-                            tint = signalOrange,
+                            tint = accent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -1200,196 +1180,192 @@ private fun ShortcutEditorContent(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (targetAppName.isNotBlank()) targetAppName else stringResource(R.string.shortcut_notif_no_app_selected),
-                        color = Color.White,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold
+                        color = inkLight,
+                        style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (targetPackage.isNotBlank()) targetPackage else stringResource(R.string.shortcut_notif_tap_to_choose_app),
                         color = inkDim,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
+                Spacer(modifier = Modifier.width(8.dp))
+
                 Button(
                     onClick = { showAppPicker = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = cs.onPrimary
+                    ),
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.shortcut_notif_choose_app_btn),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         // Section 4: Text Customization
         Text(
             text = stringResource(R.string.shortcut_notif_text_header),
-            color = signalOrange,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
+            color = accent,
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = rtlSafeLetterSpacing(1.0.sp, layoutDirection)
+            ),
             modifier = Modifier.align(Alignment.Start)
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Notification Title
-                Text(
-                    text = stringResource(R.string.shortcut_notif_title_field),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = customTitle,
-                    onValueChange = { customTitle = it },
-                    placeholder = {
-                        Text(
-                            text = if (targetAppName.isNotBlank()) stringResource(R.string.shortcut_open_app_format, targetAppName) else stringResource(R.string.shortcut_open_app_default),
-                            color = inkDim
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        if (customTitle.isNotBlank()) {
-                            IconButton(onClick = { customTitle = "" }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.clear),
-                                    tint = inkDim,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = signalOrange,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = signalOrange
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Notification Body
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+        OrbitSectionCard(contentPadding = PaddingValues(16.dp)) {
+            Text(
+                text = stringResource(R.string.shortcut_notif_title_field),
+                color = inkLight,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = customTitle,
+                onValueChange = { customTitle = it },
+                placeholder = {
                     Text(
-                        text = stringResource(R.string.shortcut_notif_body_field),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        text = if (targetAppName.isNotBlank()) stringResource(R.string.shortcut_open_app_format, targetAppName) else stringResource(R.string.shortcut_open_app_default),
+                        color = inkDim
                     )
-                    Text(
-                        text = stringResource(R.string.optional),
-                        color = inkDim,
-                        fontSize = 11.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = customBody,
-                    onValueChange = { customBody = it },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.shortcut_tap_to_launch),
-                            color = inkDim
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        if (customBody.isNotBlank()) {
-                            IconButton(onClick = { customBody = "" }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.clear),
-                                    tint = inkDim,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = signalOrange,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = signalOrange
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Quick Chips
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        stringResource(R.string.shortcut_preset_tap_to_launch),
-                        stringResource(R.string.shortcut_preset_quick_launch),
-                        stringResource(R.string.shortcut_preset_open_now)
-                    ).forEach { preset ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (customBody == preset) signalOrange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.04f))
-                                .border(
-                                    1.dp,
-                                    if (customBody == preset) signalOrange else Color.White.copy(alpha = 0.08f),
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .clickable { customBody = preset }
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = preset,
-                                color = if (customBody == preset) signalOrange else inkDim,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    if (customTitle.isNotBlank()) {
+                        IconButton(onClick = { customTitle = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.clear),
+                                tint = inkDim,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = ext.borderSubtle,
+                    focusedTextColor = inkLight,
+                    unfocusedTextColor = inkLight,
+                    cursorColor = accent
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.shortcut_notif_body_field),
+                    color = inkLight,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.optional),
+                    color = inkDim,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = customBody,
+                onValueChange = { customBody = it },
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.shortcut_tap_to_launch),
+                        color = inkDim
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    if (customBody.isNotBlank()) {
+                        IconButton(onClick = { customBody = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.clear),
+                                tint = inkDim,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = ext.borderSubtle,
+                    focusedTextColor = inkLight,
+                    unfocusedTextColor = inkLight,
+                    cursorColor = accent
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    stringResource(R.string.shortcut_preset_tap_to_launch),
+                    stringResource(R.string.shortcut_preset_quick_launch),
+                    stringResource(R.string.shortcut_preset_open_now)
+                ).forEach { preset ->
+                    val isPresetSelected = customBody == preset
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(if (isPresetSelected) accent.copy(alpha = 0.16f) else ext.cardElevated)
+                            .border(
+                                1.dp,
+                                if (isPresetSelected) accent else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.badge)
+                            )
+                            .clickable { customBody = preset }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = preset,
+                            color = if (isPresetSelected) accent else inkDim,
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         // Section 5: Icon Selection
         Text(
             text = stringResource(R.string.shortcut_notif_icon_header),
-            color = signalOrange,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
+            color = accent,
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = rtlSafeLetterSpacing(1.0.sp, layoutDirection)
+            ),
             modifier = Modifier.align(Alignment.Start)
         )
 
@@ -1399,12 +1375,11 @@ private fun ShortcutEditorContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Option 1: Native App Icon
             IconOptionCard(
                 title = stringResource(R.string.shortcut_notif_icon_app),
                 subtitle = stringResource(R.string.shortcut_notif_icon_app_desc),
                 isSelected = selectedIconType == ShortcutNotificationPreferences.ICON_TYPE_APP,
-                accentColor = signalOrange,
+                accentColor = accent,
                 modifier = Modifier.weight(1f),
                 onClick = { selectedIconType = ShortcutNotificationPreferences.ICON_TYPE_APP }
             ) {
@@ -1418,86 +1393,82 @@ private fun ShortcutEditorContent(
                     Icon(
                         imageVector = Icons.Default.Apps,
                         contentDescription = null,
-                        tint = signalOrange,
+                        tint = accent,
                         modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            // Option 2: Orbit Icon
             IconOptionCard(
                 title = stringResource(R.string.shortcut_notif_icon_orbit),
                 subtitle = stringResource(R.string.shortcut_notif_icon_orbit_desc),
                 isSelected = selectedIconType == ShortcutNotificationPreferences.ICON_TYPE_ORBIT,
-                accentColor = signalOrange,
+                accentColor = accent,
                 modifier = Modifier.weight(1f),
                 onClick = { selectedIconType = ShortcutNotificationPreferences.ICON_TYPE_ORBIT }
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_bubble_atom_core),
                     contentDescription = null,
-                    tint = signalOrange,
+                    tint = accent,
                     modifier = Modifier.size(24.dp)
                 )
             }
 
-            // Option 3: Minimal Glyph
             IconOptionCard(
                 title = stringResource(R.string.shortcut_notif_icon_minimal),
                 subtitle = stringResource(R.string.shortcut_notif_icon_minimal_desc),
                 isSelected = selectedIconType == ShortcutNotificationPreferences.ICON_TYPE_MINIMAL,
-                accentColor = signalOrange,
+                accentColor = accent,
                 modifier = Modifier.weight(1f),
                 onClick = { selectedIconType = ShortcutNotificationPreferences.ICON_TYPE_MINIMAL }
             ) {
                 Icon(
                     imageVector = Icons.Default.Launch,
                     contentDescription = null,
-                    tint = signalOrange,
+                    tint = accent,
                     modifier = Modifier.size(24.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         // Section 6: Primary Save Button
         Button(
             onClick = attemptSave,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
+                .defaultMinSize(minHeight = 52.dp),
+            shape = RoundedCornerShape(OrbitRadii.cardMedium),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accent,
+                contentColor = cs.onPrimary
+            )
         ) {
             Icon(
                 imageVector = Icons.Default.Save,
                 contentDescription = null,
-                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = stringResource(R.string.shortcut_notif_save_btn),
-                color = Color.White,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Delete Shortcut button
         OutlinedButton(
             onClick = { onDelete(initialItem) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5252)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF5252).copy(alpha = 0.35f))
+                .defaultMinSize(minHeight = 48.dp),
+            shape = RoundedCornerShape(OrbitRadii.control),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = ext.statusDanger),
+            border = BorderStroke(1.dp, ext.statusDanger.copy(alpha = 0.45f))
         ) {
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
@@ -1507,15 +1478,13 @@ private fun ShortcutEditorContent(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.shortcut_notif_delete),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.labelLarge
             )
         }
 
         Spacer(modifier = Modifier.height(40.dp))
     }
 
-    // App Picker Dialog
     if (showAppPicker) {
         AppPickerDialog(
             apps = installedApps,
@@ -1534,13 +1503,6 @@ private fun ShortcutEditorContent(
     }
 }
 
-/**
- * High-fidelity representation of the Android System Notification Shade.
- * - Standard Android notification styling with Large Icon on right.
- * - Dynamic Palette accent color extracted from the target app icon.
- * - Monochrome Orbit small icon in the notification header.
- * - Action buttons ("OPEN" and "REMOVE").
- */
 @Composable
 fun NotificationLivePreviewCard(
     targetAppName: String,
@@ -1553,12 +1515,12 @@ fun NotificationLivePreviewCard(
     displayMode: PreviewDisplayMode = PreviewDisplayMode.EXPANDED,
     onRemoveClick: (() -> Unit)? = null
 ) {
-    val cardBg = Color(0xFF1B202E)
-    val textColor = Color(0xFFF1F3F9)
-    val textDim = Color(0xFF949CB2)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val textColor = cs.onSurface
+    val textDim = cs.onSurfaceVariant
     val displayBody = if (body.isNotBlank()) body else stringResource(R.string.shortcut_tap_to_launch)
 
-    // Asynchronously extract dominant/vibrant accent color from app icon using Palette
     val dynamicPaletteColor by produceState<Color>(initialValue = accentColor, key1 = currentAppInfo?.packageName) {
         if (currentAppInfo?.iconBitmap != null) {
             val extractedRgb = withContext(Dispatchers.Default) {
@@ -1576,13 +1538,14 @@ fun NotificationLivePreviewCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.horizontalGradient(
+        shape = RoundedCornerShape(OrbitRadii.cardMedium),
+        colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(
                 listOf(
-                    dynamicPaletteColor.copy(alpha = 0.35f),
-                    Color.White.copy(alpha = 0.06f)
+                    dynamicPaletteColor.copy(alpha = 0.4f),
+                    ext.borderSubtle
                 )
             )
         )
@@ -1592,12 +1555,10 @@ fun NotificationLivePreviewCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // 1. Android System Notification Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Monochrome small icon container
                 Box(
                     modifier = Modifier
                         .size(20.dp)
@@ -1617,15 +1578,16 @@ fun NotificationLivePreviewCard(
 
                 Text(
                     text = "Orbit",
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    color = textColor,
+                    style = MaterialTheme.typography.labelLarge
                 )
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Text(
                     text = stringResource(R.string.shortcut_notif_now),
                     color = textDim,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -1650,7 +1612,6 @@ fun NotificationLivePreviewCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Content Row: Title, Text on Left | Target App Large Icon on Right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1659,7 +1620,7 @@ fun NotificationLivePreviewCard(
                     Text(
                         text = title,
                         color = textColor,
-                        fontSize = 15.5.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1668,7 +1629,7 @@ fun NotificationLivePreviewCard(
                     Text(
                         text = displayBody,
                         color = textDim,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = if (displayMode == PreviewDisplayMode.EXPANDED) 3 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1676,13 +1637,12 @@ fun NotificationLivePreviewCard(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Target App Large Icon
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(dynamicPaletteColor.copy(alpha = 0.15f))
-                        .border(1.dp, dynamicPaletteColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(dynamicPaletteColor.copy(alpha = 0.14f))
+                        .border(1.dp, dynamicPaletteColor.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.control)),
                     contentAlignment = Alignment.Center
                 ) {
                     when (iconType) {
@@ -1730,47 +1690,53 @@ fun NotificationLivePreviewCard(
                 }
             }
 
-            // 3. Expanded View Action Buttons
             if (displayMode == PreviewDisplayMode.EXPANDED) {
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Action 1: Open
                     Button(
                         onClick = { },
-                        colors = ButtonDefaults.buttonColors(containerColor = dynamicPaletteColor.copy(alpha = 0.25f)),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = dynamicPaletteColor.copy(alpha = if (ext.isDark) 0.22f else 0.12f)
+                                .compositeOver(ext.card),
+                            contentColor = dynamicPaletteColor
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 0.dp,
+                            pressedElevation = 0.dp,
+                            focusedElevation = 0.dp,
+                            hoveredElevation = 0.dp,
+                            disabledElevation = 0.dp
+                        ),
+                        border = BorderStroke(1.dp, dynamicPaletteColor.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(OrbitRadii.badge),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Launch,
                             contentDescription = null,
-                            tint = dynamicPaletteColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.shortcut_action_open),
-                            color = dynamicPaletteColor,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
 
-                    // Action 2: Remove
                     OutlinedButton(
                         onClick = { onRemoveClick?.invoke() },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = textDim),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, ext.borderSubtle),
+                        shape = RoundedCornerShape(OrbitRadii.badge),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
@@ -1782,8 +1748,7 @@ fun NotificationLivePreviewCard(
                         Text(
                             text = stringResource(R.string.shortcut_action_remove),
                             color = textDim,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -1802,14 +1767,19 @@ fun IconOptionCard(
     onClick: () -> Unit,
     iconContent: @Composable () -> Unit
 ) {
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isSelected) accentColor.copy(alpha = 0.15f) else Color(0xFF151D33))
+            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+            .background(
+                if (isSelected) accentColor.copy(alpha = if (ext.isDark) 0.16f else 0.11f)
+                else cs.surface
+            )
             .border(
                 1.dp,
-                if (isSelected) accentColor else Color.White.copy(alpha = 0.06f),
-                RoundedCornerShape(14.dp)
+                if (isSelected) accentColor else ext.borderSubtle,
+                RoundedCornerShape(OrbitRadii.cardMedium)
             )
             .clickable { onClick() }
             .padding(12.dp),
@@ -1818,9 +1788,9 @@ fun IconOptionCard(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f)),
+                    .background(if (isSelected) accentColor.copy(alpha = 0.2f) else ext.cardElevated),
                 contentAlignment = Alignment.Center
             ) {
                 iconContent()
@@ -1828,23 +1798,23 @@ fun IconOptionCard(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
-                color = if (isSelected) Color.White else Color(0xFF8E94A8),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = Color(0xFF5A6178),
-                fontSize = 10.sp
+                color = cs.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
-/**
- * Search-enabled modal dialog for selecting any installed application.
- */
 @Composable
 fun AppPickerDialog(
     apps: List<AppInfo>,
@@ -1859,15 +1829,16 @@ fun AppPickerDialog(
         } else {
             apps.filter {
                 it.label.contains(searchQuery, ignoreCase = true) ||
-                it.packageName.contains(searchQuery, ignoreCase = true)
+                    it.packageName.contains(searchQuery, ignoreCase = true)
             }
         }
     }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
-    val cardBg = Color(0xFF151D33)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val accent = cs.primary
+    val inkLight = cs.onSurface
+    val inkDim = cs.onSurfaceVariant
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1876,40 +1847,41 @@ fun AppPickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.75f))
+                .background(ext.scrim)
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.85f),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))))
+                    .fillMaxHeight(0.85f)
+                    .border(1.dp, ext.borderSubtle, RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHighest)
             ) {
                 Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
-                    // Dialog Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.shortcut_notif_select_app_title),
                                 color = inkLight,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleLarge
                             )
                             Text(
                                 text = stringResource(R.string.shortcut_notif_apps_count, apps.size),
                                 color = inkDim,
-                                fontSize = 12.sp
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
 
-                        IconButton(onClick = onDismiss) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.clear),
@@ -1920,7 +1892,6 @@ fun AppPickerDialog(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Search Field
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -1929,7 +1900,7 @@ fun AppPickerDialog(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = null,
-                                tint = signalOrange
+                                tint = accent
                             )
                         },
                         trailingIcon = {
@@ -1946,33 +1917,36 @@ fun AppPickerDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = signalOrange,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = signalOrange
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = ext.borderSubtle,
+                            focusedTextColor = inkLight,
+                            unfocusedTextColor = inkLight,
+                            cursorColor = accent
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(OrbitRadii.control)
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // App List
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             val isSelected = app.packageName == selectedPackage
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.02f))
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clip(RoundedCornerShape(OrbitRadii.control))
+                                    .background(
+                                        if (isSelected) accent.copy(alpha = if (ext.isDark) 0.16f else 0.11f)
+                                        else ext.cardElevated
+                                    )
                                     .border(
                                         1.dp,
-                                        if (isSelected) signalOrange else Color.White.copy(alpha = 0.05f),
-                                        RoundedCornerShape(12.dp)
+                                        if (isSelected) accent else ext.borderSubtle,
+                                        RoundedCornerShape(OrbitRadii.control)
                                     )
                                     .clickable { onSelectApp(app) }
                                     .padding(12.dp),
@@ -1991,13 +1965,13 @@ fun AppPickerDialog(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(signalOrange.copy(alpha = 0.2f)),
+                                            .background(accent.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Apps,
                                             contentDescription = null,
-                                            tint = signalOrange,
+                                            tint = accent,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -2008,8 +1982,8 @@ fun AppPickerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = app.label,
-                                        color = Color.White,
-                                        fontSize = 14.5.sp,
+                                        color = inkLight,
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -2018,7 +1992,7 @@ fun AppPickerDialog(
                                     Text(
                                         text = app.packageName,
                                         color = inkDim,
-                                        fontSize = 11.5.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -2029,7 +2003,7 @@ fun AppPickerDialog(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        tint = signalOrange,
+                                        tint = accent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }

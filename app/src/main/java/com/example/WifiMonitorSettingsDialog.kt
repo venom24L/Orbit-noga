@@ -8,28 +8,69 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 
 @Composable
 fun WifiMonitorSettingsDialog(
@@ -37,11 +78,14 @@ fun WifiMonitorSettingsDialog(
     onDismiss: () -> Unit,
     onConfigChanged: () -> Unit = {}
 ) {
-    val signalOrange = Color(0xFFFF6B35)
-    val neonCyan = Color(0xFF00F0FF)
-    val emeraldGreen = Color(0xFF00E676)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF8E95AA)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val statusWarning = ext.statusWarning
+    val telemetryCyan = ext.telemetryCyan
+    val statusSuccess = ext.statusSuccess
+    val inkLight = cs.onSurface
+    val inkDim = cs.onSurfaceVariant
 
     var currentLimitMb by remember { mutableStateOf(WifiMonitorPreferences.getDailyLimitMb(context)) }
     var currentDisplayMode by remember { mutableStateOf(WifiMonitorPreferences.getDisplayMode(context)) }
@@ -80,8 +124,8 @@ fun WifiMonitorSettingsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 16.dp)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF101626)),
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(24.dp)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHighest),
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(
@@ -97,21 +141,22 @@ fun WifiMonitorSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(neonCyan.copy(alpha = 0.15f))
-                                .border(1.dp, neonCyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.control))
+                                .background(telemetryCyan.copy(alpha = 0.14f))
+                                .border(1.dp, telemetryCyan.copy(alpha = 0.4f), RoundedCornerShape(OrbitRadii.control)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Wifi,
                                 contentDescription = null,
-                                tint = neonCyan,
+                                tint = telemetryCyan,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -119,80 +164,82 @@ fun WifiMonitorSettingsDialog(
                             Text(
                                 text = stringResource(id = R.string.wifi_monitor_title),
                                 color = inkLight,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "COCKPIT CONFIGURATION",
-                                color = neonCyan,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
+                                text = stringResource(id = R.string.dialog_set_limit_title),
+                                color = telemetryCyan,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = rtlSafeLetterSpacing(0.8.sp, layoutDirection)
+                                )
                             )
                         }
                     }
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(id = R.string.overlay_close),
                             tint = inkDim,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // SECTION 1: Daily WiFi Data Limit
                 Text(
                     text = stringResource(id = R.string.daily_limit_title),
                     color = inkLight,
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = stringResource(id = R.string.daily_limit_desc),
                     color = inkDim,
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Limit presets grid
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val rows = limitPresets.chunked(3)
                     rows.forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             rowItems.forEach { (mb, label) ->
                                 val isSelected = currentLimitMb == mb
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSelected) signalOrange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.04f))
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .clip(RoundedCornerShape(OrbitRadii.control))
+                                        .background(
+                                            if (isSelected) statusWarning.copy(alpha = if (ext.isDark) 0.2f else 0.14f)
+                                            else ext.cardElevated
+                                        )
                                         .border(
                                             1.dp,
-                                            if (isSelected) signalOrange else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(10.dp)
+                                            if (isSelected) statusWarning else ext.borderSubtle,
+                                            RoundedCornerShape(OrbitRadii.control)
                                         )
                                         .clickable {
                                             currentLimitMb = mb
                                             customInputText = if (mb > 0f) mb.toInt().toString() else ""
                                         }
-                                        .padding(vertical = 8.dp),
+                                        .padding(vertical = 8.dp, horizontal = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = label,
-                                        color = if (isSelected) signalOrange else inkLight,
-                                        fontSize = 11.sp,
+                                        color = if (isSelected) statusWarning else inkLight,
+                                        style = OrbitNumericStyles.metricCompact,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 }
@@ -201,9 +248,8 @@ fun WifiMonitorSettingsDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Custom limit text field
                 OutlinedTextField(
                     value = customInputText,
                     onValueChange = { input ->
@@ -213,35 +259,35 @@ fun WifiMonitorSettingsDialog(
                         currentLimitMb = mbVal
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(id = R.string.limit_custom), color = inkDim, fontSize = 11.sp) },
-                    placeholder = { Text(stringResource(id = R.string.wifi_limit_placeholder), color = inkDim.copy(alpha = 0.5f), fontSize = 11.sp) },
+                    label = { Text(stringResource(id = R.string.limit_custom), color = inkDim, style = MaterialTheme.typography.labelSmall) },
+                    placeholder = { Text(stringResource(id = R.string.wifi_limit_placeholder), color = inkDim.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = inkLight,
                         unfocusedTextColor = inkLight,
-                        focusedBorderColor = signalOrange,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
-                        cursorColor = signalOrange
+                        focusedBorderColor = statusWarning,
+                        unfocusedBorderColor = ext.borderSubtle,
+                        cursorColor = statusWarning
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(OrbitRadii.control)
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                Spacer(modifier = Modifier.height(18.dp))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // SECTION: Billing Cycle Start Day
                 Text(
                     text = stringResource(id = R.string.billing_cycle_title),
                     color = inkLight,
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = stringResource(id = R.string.billing_cycle_desc),
                     color = inkDim,
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -249,77 +295,88 @@ fun WifiMonitorSettingsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(ext.cardElevated)
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Day $billingCycleDay of month",
-                            color = neonCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "Day $billingCycleDay",
+                            color = telemetryCyan,
+                            style = OrbitNumericStyles.metricReadout,
+                            fontSize = 14.sp
                         )
                         Text(
-                            text = "Starts 00:00 local time",
+                            text = "00:00",
                             color = inkDim,
-                            fontSize = 9.sp
+                            style = OrbitNumericStyles.metricCompact,
+                            fontSize = 11.sp
                         )
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         IconButton(
                             onClick = { if (billingCycleDay > 1) billingCycleDay-- },
                             enabled = billingCycleDay > 1,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
-                            Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = if (billingCycleDay > 1) neonCyan else inkDim.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Default.Remove,
+                                contentDescription = "Decrease",
+                                tint = if (billingCycleDay > 1) telemetryCyan else inkDim.copy(alpha = 0.35f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(neonCyan.copy(alpha = 0.15f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(telemetryCyan.copy(alpha = 0.14f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "$billingCycleDay",
-                                color = neonCyan,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                color = telemetryCyan,
+                                style = OrbitNumericStyles.metricReadout.copy(textDirection = TextDirection.Ltr),
+                                fontSize = 14.sp
                             )
                         }
                         IconButton(
                             onClick = { if (billingCycleDay < 31) billingCycleDay++ },
                             enabled = billingCycleDay < 31,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Increase", tint = if (billingCycleDay < 31) neonCyan else inkDim.copy(alpha = 0.3f), modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = "Increase",
+                                tint = if (billingCycleDay < 31) telemetryCyan else inkDim.copy(alpha = 0.35f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                Spacer(modifier = Modifier.height(18.dp))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // SECTION 2: Display Customization
                 Text(
                     text = stringResource(id = R.string.display_customization_title),
                     color = inkLight,
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = stringResource(id = R.string.display_customization_desc),
                     color = inkDim,
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -333,29 +390,34 @@ fun WifiMonitorSettingsDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) neonCyan.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.03f))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(
+                                if (isSelected) telemetryCyan.copy(alpha = if (ext.isDark) 0.14f else 0.10f)
+                                else ext.cardElevated
+                            )
                             .border(
                                 1.dp,
-                                if (isSelected) neonCyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.06f),
-                                RoundedCornerShape(12.dp)
+                                if (isSelected) telemetryCyan.copy(alpha = 0.7f) else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.control)
                             )
                             .clickable { currentDisplayMode = modeKey }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = modeTitle,
-                            color = if (isSelected) neonCyan else inkLight,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            color = if (isSelected) telemetryCyan else inkLight,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
                         )
                         RadioButton(
                             selected = isSelected,
                             onClick = { currentDisplayMode = modeKey },
                             colors = RadioButtonDefaults.colors(
-                                selectedColor = neonCyan,
+                                selectedColor = telemetryCyan,
                                 unselectedColor = inkDim
                             )
                         )
@@ -364,20 +426,20 @@ fun WifiMonitorSettingsDialog(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // SECTION 3: Speed Display Unit (Bytes vs Bits)
                 Text(
                     text = stringResource(id = R.string.speed_unit_title),
                     color = inkLight,
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = stringResource(id = R.string.speed_unit_desc),
                     color = inkDim,
-                    fontSize = 11.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -389,12 +451,16 @@ fun WifiMonitorSettingsDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isBytesSelected) neonCyan.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(
+                                if (isBytesSelected) telemetryCyan.copy(alpha = if (ext.isDark) 0.18f else 0.12f)
+                                else ext.cardElevated
+                            )
                             .border(
                                 1.dp,
-                                if (isBytesSelected) neonCyan else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(10.dp)
+                                if (isBytesSelected) telemetryCyan else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.control)
                             )
                             .clickable { isSpeedUnitBits = false }
                             .padding(vertical = 10.dp, horizontal = 10.dp),
@@ -403,14 +469,15 @@ fun WifiMonitorSettingsDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "MB/s",
-                                color = if (isBytesSelected) neonCyan else inkLight,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                color = if (isBytesSelected) telemetryCyan else inkLight,
+                                style = OrbitNumericStyles.metricReadout,
+                                fontSize = 14.sp
                             )
                             Text(
                                 text = "MegaBytes",
                                 color = inkDim,
-                                fontSize = 9.sp
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp
                             )
                         }
                     }
@@ -418,12 +485,16 @@ fun WifiMonitorSettingsDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSpeedUnitBits) neonCyan.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(
+                                if (isSpeedUnitBits) telemetryCyan.copy(alpha = if (ext.isDark) 0.18f else 0.12f)
+                                else ext.cardElevated
+                            )
                             .border(
                                 1.dp,
-                                if (isSpeedUnitBits) neonCyan else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(10.dp)
+                                if (isSpeedUnitBits) telemetryCyan else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.control)
                             )
                             .clickable { isSpeedUnitBits = true }
                             .padding(vertical = 10.dp, horizontal = 10.dp),
@@ -432,21 +503,22 @@ fun WifiMonitorSettingsDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "Mbps",
-                                color = if (isSpeedUnitBits) neonCyan else inkLight,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                color = if (isSpeedUnitBits) telemetryCyan else inkLight,
+                                style = OrbitNumericStyles.metricReadout,
+                                fontSize = 14.sp
                             )
                             Text(
                                 text = "Megabits",
                                 color = inkDim,
-                                fontSize = 9.sp
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp
                             )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // SECTION 4: Smart Adaptive Refresh & Ping Switches
@@ -459,13 +531,12 @@ fun WifiMonitorSettingsDialog(
                         Text(
                             text = stringResource(id = R.string.adaptive_refresh_title),
                             color = inkLight,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             text = stringResource(id = R.string.adaptive_refresh_desc),
                             color = inkDim,
-                            fontSize = 10.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -474,9 +545,9 @@ fun WifiMonitorSettingsDialog(
                         onCheckedChange = { isAdaptiveEnabled = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = neonCyan,
+                            checkedTrackColor = telemetryCyan,
                             uncheckedThumbColor = inkDim,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            uncheckedTrackColor = ext.cardElevated
                         )
                     )
                 }
@@ -492,13 +563,12 @@ fun WifiMonitorSettingsDialog(
                         Text(
                             text = stringResource(id = R.string.ping_label),
                             color = inkLight,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Real-time latency testing in ms",
+                            text = "ms",
                             color = inkDim,
-                            fontSize = 10.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -507,27 +577,30 @@ fun WifiMonitorSettingsDialog(
                         onCheckedChange = { isPingEnabled = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = signalOrange,
+                            checkedTrackColor = statusWarning,
                             uncheckedThumbColor = inkDim,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            uncheckedTrackColor = ext.cardElevated
                         )
                     )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                HorizontalDivider(color = ext.borderSubtle)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // SECTION 5: Android OS System Usage Access Sync
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (hasUsagePerm) emeraldGreen.copy(alpha = 0.10f) else neonCyan.copy(alpha = 0.10f))
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(
+                            if (hasUsagePerm) statusSuccess.copy(alpha = if (ext.isDark) 0.12f else 0.09f)
+                            else telemetryCyan.copy(alpha = if (ext.isDark) 0.12f else 0.09f)
+                        )
                         .border(
                             1.dp,
-                            if (hasUsagePerm) emeraldGreen.copy(alpha = 0.35f) else neonCyan.copy(alpha = 0.35f),
-                            RoundedCornerShape(12.dp)
+                            if (hasUsagePerm) statusSuccess.copy(alpha = 0.4f) else telemetryCyan.copy(alpha = 0.4f),
+                            RoundedCornerShape(OrbitRadii.control)
                         )
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -541,25 +614,24 @@ fun WifiMonitorSettingsDialog(
                             Icon(
                                 imageVector = if (hasUsagePerm) Icons.Default.CheckCircle else Icons.Default.Sync,
                                 contentDescription = null,
-                                tint = if (hasUsagePerm) emeraldGreen else neonCyan,
+                                tint = if (hasUsagePerm) statusSuccess else telemetryCyan,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = stringResource(id = R.string.wifi_os_sync_title),
                                 color = inkLight,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = if (hasUsagePerm) {
-                                "Connected to Android NetworkStatsManager for verified system-level accuracy."
+                                stringResource(id = R.string.wifi_metric_os_sync)
                             } else {
                                 stringResource(id = R.string.wifi_os_sync_desc)
                             },
                             color = inkDim,
-                            fontSize = 10.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
 
@@ -578,11 +650,19 @@ fun WifiMonitorSettingsDialog(
                                     } catch (_: Throwable) {}
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = neonCyan, contentColor = Color(0xFF0B101D)),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = telemetryCyan,
+                                contentColor = if (ext.isDark) Color(0xFF041E24) else Color.White
+                            ),
+                            shape = RoundedCornerShape(OrbitRadii.control),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(text = stringResource(id = R.string.wifi_grant_permission), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = stringResource(id = R.string.wifi_grant_permission),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -604,18 +684,17 @@ fun WifiMonitorSettingsDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(OrbitRadii.control),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = neonCyan,
-                        contentColor = Color(0xFF0B101D)
+                        containerColor = telemetryCyan,
+                        contentColor = if (ext.isDark) Color(0xFF041E24) else Color.White
                     )
                 ) {
                     Text(
-                        text = "SAVE CONFIGURATION",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp
+                        text = stringResource(id = R.string.save),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

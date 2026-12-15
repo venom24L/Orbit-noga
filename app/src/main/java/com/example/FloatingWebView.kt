@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,13 +79,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +124,8 @@ fun FloatingWebViewContent(
     onUrlNavigated: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
     val focusManager = LocalFocusManager.current
     val defaultHomeUrl = remember(context) { SearchEnginePreferences.getSelectedEngine(context).homeUrl }
 
@@ -334,7 +340,7 @@ fun FloatingWebViewContent(
                     .height(2.5.dp)
                     .padding(bottom = 2.dp),
                 color = accentColor,
-                trackColor = Color.Transparent
+                trackColor = ext.cardElevated
             )
         }
 
@@ -343,26 +349,27 @@ fun FloatingWebViewContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF111422))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .clip(RoundedCornerShape(OrbitRadii.control))
+                .background(ext.cardElevated)
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Search",
                 tint = accentColor,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             BasicTextField(
                 value = inputUrl,
                 onValueChange = { inputUrl = it },
                 singleLine = true,
-                textStyle = LocalTextStyle.current.copy(
-                    color = Color.White,
-                    fontSize = 12.sp
+                cursorBrush = SolidColor(accentColor),
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = cs.onSurface,
+                    textDirection = TextDirection.Ltr
                 ),
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Go,
@@ -373,18 +380,18 @@ fun FloatingWebViewContent(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 5.dp)
+                    .padding(vertical = 8.dp)
             )
             if (inputUrl.isNotBlank()) {
                 IconButton(
                     onClick = { inputUrl = "" },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Clear",
-                        tint = TextSecondary.copy(alpha = 0.6f),
-                        modifier = Modifier.size(14.dp)
+                        tint = ext.inkSecondary,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -392,13 +399,13 @@ fun FloatingWebViewContent(
                 Spacer(modifier = Modifier.width(2.dp))
                 IconButton(
                     onClick = { onToggleMaximize() },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = if (isMaximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                         contentDescription = if (isMaximized) stringResource(R.string.overlay_restore) else stringResource(R.string.overlay_maximize),
                         tint = accentColor,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -406,13 +413,13 @@ fun FloatingWebViewContent(
                 Spacer(modifier = Modifier.width(2.dp))
                 IconButton(
                     onClick = { onClose() },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.overlay_close),
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(16.dp)
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -423,9 +430,9 @@ fun FloatingWebViewContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0C0F1A))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                .background(ext.canvas)
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -1082,7 +1089,7 @@ fun FloatingWebViewContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF0F1017))
+                        .background(ext.overlayCard)
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1090,63 +1097,85 @@ fun FloatingWebViewContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.WifiOff,
-                            contentDescription = "Offline",
-                            tint = Color(0xFFFF5252),
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(ext.statusDanger.copy(alpha = 0.14f))
+                                .border(1.dp, ext.statusDanger.copy(alpha = 0.4f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WifiOff,
+                                contentDescription = "Offline",
+                                tint = ext.statusDanger,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(id = R.string.browser_load_error),
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            color = cs.onSurface,
+                            style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = errorMessage ?: "Unable to load page.",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
+                            color = ext.inkSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
                             maxLines = 2
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     errorMessage = null
                                     webViewInstance?.reload()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                                shape = RoundedCornerShape(10.dp)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = cs.onPrimary
+                                ),
+                                shape = RoundedCornerShape(OrbitRadii.control),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = stringResource(id = R.string.retry_label),
-                                    tint = Color.Black,
+                                    tint = cs.onPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = stringResource(id = R.string.retry_label), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(id = R.string.retry_label),
+                                    color = cs.onPrimary,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
 
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     val homeUrl = SearchEnginePreferences.getSelectedEngine(context).homeUrl
                                     errorMessage = null
                                     navigateTo(homeUrl)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222840)),
-                                shape = RoundedCornerShape(10.dp)
+                                border = BorderStroke(1.dp, ext.borderSubtle),
+                                shape = RoundedCornerShape(OrbitRadii.control),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Home,
-                                    contentDescription = "Home",
-                                    tint = Color.White,
+                                    contentDescription = stringResource(id = R.string.browser_home),
+                                    tint = cs.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Home", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(id = R.string.browser_home),
+                                    color = cs.onSurface,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                     }
@@ -1160,10 +1189,10 @@ fun FloatingWebViewContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF101322))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                .height(42.dp)
+                .clip(RoundedCornerShape(OrbitRadii.control))
+                .background(ext.cardElevated)
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
                 .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -1184,9 +1213,9 @@ fun FloatingWebViewContent(
                         Toast.makeText(context, context.getString(R.string.browser_reset_home), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.12f))
+                        .background(accentColor.copy(alpha = 0.14f))
                 ) {
                     Icon(
                         imageVector = Icons.Default.Home,
@@ -1200,12 +1229,12 @@ fun FloatingWebViewContent(
                 IconButton(
                     onClick = { webViewInstance?.goBack() },
                     enabled = canGoBack,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = if (canGoBack) Color.White else TextSecondary.copy(alpha = 0.35f),
+                        tint = if (canGoBack) cs.onSurface else ext.inkMuted.copy(alpha = 0.4f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1214,12 +1243,12 @@ fun FloatingWebViewContent(
                 IconButton(
                     onClick = { webViewInstance?.goForward() },
                     enabled = canGoForward,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Forward",
-                        tint = if (canGoForward) Color.White else TextSecondary.copy(alpha = 0.35f),
+                        tint = if (canGoForward) cs.onSurface else ext.inkMuted.copy(alpha = 0.4f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1229,7 +1258,7 @@ fun FloatingWebViewContent(
                     onClick = {
                         if (isLoading) webViewInstance?.stopLoading() else webViewInstance?.reload()
                     },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
@@ -1250,29 +1279,33 @@ fun FloatingWebViewContent(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .clip(RoundedCornerShape(OrbitRadii.badge))
+                    .background(ext.card)
                     .clickable {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                         val clip = android.content.ClipData.newPlainText("URL", standingOnUrl)
                         clipboard?.setPrimaryClip(clip)
                         Toast.makeText(context, "Copied: $standingOnUrl", Toast.LENGTH_SHORT).show()
                     }
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Link,
                     contentDescription = stringResource(id = R.string.browser_standing_on_link),
-                    tint = accentColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(12.dp)
+                    tint = accentColor,
+                    modifier = Modifier.size(13.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = standingOnUrl.ifBlank { "about:blank" },
-                    color = TextSecondary.copy(alpha = 0.95f),
-                    fontSize = 10.5.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = ext.inkSecondary,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        letterSpacing = 0.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        textDirection = TextDirection.Ltr
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1287,15 +1320,15 @@ fun FloatingWebViewContent(
                     IconButton(
                         onClick = { showEngineMenu = true },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.15f))
+                            .background(accentColor.copy(alpha = 0.14f))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Language,
                             contentDescription = stringResource(id = R.string.browser_switch_engine),
                             tint = accentColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -1303,8 +1336,8 @@ fun FloatingWebViewContent(
                         expanded = showEngineMenu,
                         onDismissRequest = { showEngineMenu = false },
                         modifier = Modifier
-                            .background(Color(0xFF131728))
-                            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                            .background(ext.overlayCard)
+                            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.badge))
                     ) {
                         SearchEnginePreferences.ENGINES.forEach { engine ->
                             val isSelected = engine.id == currentEngine.id
@@ -1312,9 +1345,9 @@ fun FloatingWebViewContent(
                                 text = {
                                     Text(
                                         text = engine.name,
-                                        color = if (isSelected) accentColor else Color.White,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        fontSize = 12.5.sp
+                                        color = if (isSelected) accentColor else cs.onSurface,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                     )
                                 },
                                 leadingIcon = {
@@ -1348,27 +1381,27 @@ fun FloatingWebViewContent(
                         BrowserStateManager.setDesktopMode(context, nextMode)
                     },
                     modifier = Modifier
-                        .size(28.dp)
-                        .background(if (isDesktopMode) accentColor.copy(alpha = 0.25f) else Color.Transparent, CircleShape)
+                        .size(32.dp)
+                        .background(if (isDesktopMode) accentColor.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
                 ) {
                     Icon(
                         imageVector = if (isDesktopMode) Icons.Default.DesktopWindows else Icons.Default.PhoneAndroid,
                         contentDescription = "Toggle Desktop Mode",
-                        tint = if (isDesktopMode) accentColor else Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier.size(15.dp)
+                        tint = if (isDesktopMode) accentColor else ext.inkSecondary,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 // Open in External Default Browser Button
                 IconButton(
                     onClick = { openExternally(currentUrl) },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = "Open in Default Browser",
                         tint = accentColor,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -1438,6 +1471,8 @@ fun DownloadConfirmationDialog(
     accentColor: Color,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val extColors = OrbitTheme.colors
     val isImg = prompt.originUrl.startsWith("data:image") ||
         prompt.mimeType?.startsWith("image/") == true ||
         prompt.filename.endsWith(".png", true) || prompt.filename.endsWith(".jpg", true) ||
@@ -1452,26 +1487,39 @@ fun DownloadConfirmationDialog(
                     prompt.onConfirm()
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                shape = RoundedCornerShape(12.dp)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accentColor,
+                    contentColor = cs.onPrimary
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Download,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = Color.White
+                    tint = cs.onPrimary
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.download_label), color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = stringResource(R.string.download_label),
+                    color = cs.onPrimary,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                shape = RoundedCornerShape(OrbitRadii.control),
+                border = BorderStroke(1.dp, extColors.borderSubtle),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Text(stringResource(R.string.cancel), color = Color.White.copy(alpha = 0.8f))
+                Text(
+                    text = stringResource(R.string.cancel),
+                    color = cs.onSurface,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
         icon = {
@@ -1479,7 +1527,7 @@ fun DownloadConfirmationDialog(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.15f))
+                    .background(accentColor.copy(alpha = 0.14f))
                     .border(1.dp, accentColor.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -1494,9 +1542,8 @@ fun DownloadConfirmationDialog(
         title = {
             Text(
                 text = stringResource(R.string.download_file_confirm),
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1505,9 +1552,9 @@ fun DownloadConfirmationDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(OrbitRadii.control))
+                    .background(extColors.cardElevated)
+                    .border(1.dp, extColors.borderSubtle, RoundedCornerShape(OrbitRadii.control))
                     .padding(12.dp)
             ) {
                 if (isImg && (prompt.originUrl.startsWith("http") || prompt.originUrl.startsWith("data:image"))) {
@@ -1515,8 +1562,8 @@ fun DownloadConfirmationDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(130.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.4f)),
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(extColors.canvas),
                         contentAlignment = Alignment.Center
                     ) {
                         AsyncImage(
@@ -1531,9 +1578,8 @@ fun DownloadConfirmationDialog(
 
                 Text(
                     text = prompt.filename,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1554,39 +1600,38 @@ fun DownloadConfirmationDialog(
                     prompt.originUrl.startsWith("data:") -> canvasText
                     else -> fallbackWeb
                 }
-                val ext = prompt.filename.substringAfterLast('.', "").uppercase()
+                val fileExt = prompt.filename.substringAfterLast('.', "").uppercase()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (ext.isNotBlank()) {
+                    if (fileExt.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(accentColor.copy(alpha = 0.2f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .background(accentColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = ext,
+                                text = fileExt,
                                 color = accentColor,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     }
                     Text(
                         text = domain,
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 12.sp,
+                        color = extColors.inkSecondary,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         },
-        containerColor = Color(0xFF1B1F2A),
-        shape = RoundedCornerShape(22.dp)
+        containerColor = extColors.overlayCard,
+        shape = RoundedCornerShape(OrbitRadii.cardLarge)
     )
 }
 
@@ -1599,13 +1644,16 @@ fun PageMediaPickerSheet(
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1B1F2A),
-        contentColor = Color.White,
-        tonalElevation = 8.dp,
+        containerColor = ext.overlayCard,
+        contentColor = cs.onSurface,
+        tonalElevation = 0.dp,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.4f))
+            BottomSheetDefaults.DragHandle(color = ext.inkMuted)
         }
     ) {
         Column(
@@ -1619,31 +1667,37 @@ fun PageMediaPickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.page_media_title),
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.titleMedium
                     )
                     Text(
                         text = stringResource(R.string.page_media_detected_count, mediaList.size),
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 12.sp
+                        color = ext.inkSecondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
-                TextButton(onClick = {
-                    onDismiss()
-                    onOpenDownloads()
-                }) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenDownloads()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Folder,
                         contentDescription = null,
                         tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.downloads_title), color = accentColor, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.downloads_title),
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
 
@@ -1659,9 +1713,9 @@ fun PageMediaPickerSheet(
             ) {
                 items(mediaList) { item ->
                     Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.06f)),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+                        border = BorderStroke(1.dp, ext.borderSubtle),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -1669,13 +1723,13 @@ fun PageMediaPickerSheet(
                                 onDismiss()
                             }
                     ) {
-                        Column(modifier = Modifier.padding(6.dp)) {
+                        Column(modifier = Modifier.padding(8.dp)) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(110.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.3f)),
+                                    .clip(RoundedCornerShape(OrbitRadii.badge))
+                                    .background(ext.canvas),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AsyncImage(
@@ -1690,14 +1744,16 @@ fun PageMediaPickerSheet(
                                             .align(Alignment.BottomEnd)
                                             .padding(4.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(Color.Black.copy(alpha = 0.75f))
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            .background(ext.scrim)
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = "${item.width}×${item.height}",
                                             color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            style = OrbitNumericStyles.metricCompact.copy(
+                                                fontSize = 9.5.sp,
+                                                textDirection = TextDirection.Ltr
+                                            )
                                         )
                                     }
                                 }
@@ -1710,25 +1766,25 @@ fun PageMediaPickerSheet(
                             ) {
                                 Text(
                                     text = item.title,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurface,
+                                    style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(24.dp)
+                                        .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(accentColor.copy(alpha = 0.2f)),
+                                        .background(accentColor.copy(alpha = 0.18f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Download,
                                         contentDescription = stringResource(R.string.download_label),
                                         tint = accentColor,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }

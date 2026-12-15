@@ -27,6 +27,25 @@ object ThemePreferences {
     private const val KEY_LIVE_TOUR_COMPLETED = "live_interactive_tour_completed"
     private const val KEY_LANG_SELECTED = "lang_selected_v2"
     private const val KEY_USERNAME = "user_profile_name"
+    private const val KEY_THEME_APPEARANCE = "theme_appearance_mode"
+
+    const val APPEARANCE_SYSTEM = "system"
+    const val APPEARANCE_LIGHT = "light"
+    const val APPEARANCE_DARK = "dark"
+
+    fun getAppearanceMode(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_THEME_APPEARANCE, APPEARANCE_SYSTEM) ?: APPEARANCE_SYSTEM
+    }
+
+    fun setAppearanceMode(context: Context, mode: String) {
+        val sanitized = when (mode) {
+            APPEARANCE_LIGHT, APPEARANCE_DARK -> mode
+            else -> APPEARANCE_SYSTEM
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_THEME_APPEARANCE, sanitized).apply()
+    }
 
     fun getUsername(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -106,11 +125,18 @@ object ThemePreferences {
     }
 
     val themes = listOf(
-        NeonTheme("cyan", "Neon Cyan", 0xFF00E5FF, "#00E5FF"),
-        NeonTheme("pink", "Neon Pink", 0xFFFF2A85, "#FF2A85"),
-        NeonTheme("green", "Neon Green", 0xFF00E676, "#00E676"),
-        NeonTheme("purple", "Neon Purple", 0xFFD500F9, "#D500F9"),
-        NeonTheme("yellow", "Neon Yellow", 0xFFFFD600, "#FFD600")
+        NeonTheme("cyan", "Ocean Cyan", 0xFF22D3EE, "#22D3EE"),
+        NeonTheme("blue", "Electric Cobalt", 0xFF4F8BFF, "#4F8BFF"),
+        NeonTheme("teal", "Teal Aurora", 0xFF2DD4BF, "#2DD4BF"),
+        NeonTheme("green", "Emerald Pulse", 0xFF10E882, "#10E882"),
+        NeonTheme("lime", "Lime Volt", 0xFFA3E635, "#A3E635"),
+        NeonTheme("yellow", "Amber Gold", 0xFFFACC15, "#FACC15"),
+        NeonTheme("orange", "Solar Ember", 0xFFFF6B35, "#FF6B35"),
+        NeonTheme("coral", "Coral Sunset", 0xFFFB7185, "#FB7185"),
+        NeonTheme("pink", "Crimson Rose", 0xFFFF3B8D, "#FF3B8D"),
+        NeonTheme("purple", "Royal Amethyst", 0xFFC084FC, "#C084FC"),
+        NeonTheme("indigo", "Cosmic Indigo", 0xFF818CF8, "#818CF8"),
+        NeonTheme("slate", "Titanium Mono", 0xFFE2E8F0, "#E2E8F0")
     )
 
     fun getLanguage(context: Context): String {

@@ -37,6 +37,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -638,7 +639,12 @@ class FloatingLauncherService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_USER_UNLOCKED)
         }
-        registerReceiver(screenReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     private fun registerPackageReceiver() {
@@ -659,7 +665,12 @@ class FloatingLauncherService : Service() {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
-        registerReceiver(packageReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            packageReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
 private class BubbleBackgroundDrawable(
@@ -840,14 +851,14 @@ private class BubbleBackgroundDrawable(
             layoutParams = FrameLayout.LayoutParams(size, size)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0x33FF0000.toInt()) // subtle reddish glow
-                setStroke(dpToPx(2f, context), 0xFFFF3366.toInt()) // neon red/pink border
+                setColor(0xD91A2130.toInt()) // slate elevated disc
+                setStroke(dpToPx(2f, context), 0xFFF43F5E.toInt()) // StatusDangerDark border
             }
-            
+
             val xText = TextView(context).apply {
                 text = "✕"
-                textSize = 28f
-                setTextColor(0xFFFF3366.toInt())
+                textSize = 26f
+                setTextColor(0xFFF43F5E.toInt())
                 gravity = Gravity.CENTER
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -940,7 +951,7 @@ private class BubbleBackgroundDrawable(
         return distance < dpToPx(100f, this)
     }
 
-    private fun addFloatingBubble() {
+    private fun addFloatingBubble(retryAttempt: Int = 0) {
         if (!Settings.canDrawOverlays(this)) {
             return
         }
@@ -1124,11 +1135,13 @@ private class BubbleBackgroundDrawable(
             bubbleImageView = null
             bubbleParams = null
             isViewAdded = false
-            serviceScope.launch {
-                delay(2_500L)
-                withContext(Dispatchers.Main) {
-                    if (!isViewAdded && !isBubbleHidden && isServiceRunning.value) {
-                        addFloatingBubble()
+            if (retryAttempt < 6) {
+                serviceScope.launch {
+                    delay(2_000L)
+                    withContext(Dispatchers.Main) {
+                        if (!isViewAdded && !isBubbleHidden && isServiceRunning.value) {
+                            addFloatingBubble(retryAttempt + 1)
+                        }
                     }
                 }
             }
@@ -1286,17 +1299,26 @@ private class BubbleBackgroundDrawable(
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (Settings.canDrawOverlays(this)) {
+        if (Settings.canDrawOverlays(this) && ThemePreferences.isServiceUserEnabled(this)) {
             try {
                 val restartServiceIntent = Intent(applicationContext, FloatingLauncherService::class.java).also {
                     it.setPackage(packageName)
                 }
-                val restartServicePendingIntent = PendingIntent.getService(
-                    this,
-                    1,
-                    restartServiceIntent,
-                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-                )
+                val restartServicePendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PendingIntent.getForegroundService(
+                        this,
+                        1,
+                        restartServiceIntent,
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    PendingIntent.getService(
+                        this,
+                        1,
+                        restartServiceIntent,
+                        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
                 val alarmService = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
                 alarmService?.set(
                     android.app.AlarmManager.ELAPSED_REALTIME,

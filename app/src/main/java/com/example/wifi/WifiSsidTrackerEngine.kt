@@ -301,7 +301,201 @@ class WifiSsidTrackerEngine(
         if (trimmed.isBlank() || trimmed == UNASSIGNED_WIFI_LABEL) return
 
         mutex.withLock {
-            // Ensure profile exists
+            activateManualNetworkLocked(
+                context = context,
+                trimmedName = trimmed,
+                moveCurrentSession = moveCurrentSession
+            )
+        }
+    }
+
+    private suspend fun activateManualNetworkLocked(
+        context: Context,
+        trimmedName: String,
+        moveCurrentSession: Boolean = false
+    ) {
+        // Ensure profile exists
+        if (manualNetworkDao?.getByName(trimmedName) == null) {
+            manualNetworkDao?.insertOrReplace(
+                ManualWifiNetwork(
+                    name = trimmedName,
+                    createdAtMs = timeProvider(),
+                    routerSignature = ""
+                )
+            )
+        }
+
+        // 1. Flush any bytes accumulated up to this instant to the previous network
+        syncCurrentStateLocked(
+            context = context,
+            capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
+            forceNsmQuery = true
+        )
+
+        val today = dateProvider().toString()
+        val nowMs = timeProvider()
+        val prevSession = checkpointStore.readManualSessionState()
+        var movedBytes = 0L
+
+        // 2. If user chose to move the current session (e.g. forgot to switch earlier), transfer those bytes
+        if (moveCurrentSession &&
+            prevSession.currentSessionNetwork.isNotBlank() &&
+            prevSession.currentSessionNetwork != trimmedName &&
+            prevSession.currentSessionBytes > 0L
+        ) {
+            movedBytes += dao.moveBytes(
+                date = today,
+                fromSsid = prevSession.currentSessionNetwork,
+                toSsid = trimmedName,
+                bytesToMove = prevSession.currentSessionBytes,
+                timestampMs = nowMs,
+                deleteSourceIfZero = (prevSession.currentSessionNetwork == UNASSIGNED_WIFI_LABEL)
+            )
+        }
+
+        // Also absorb any leftover unassigned switch bytes when assigning or moving
+        val unassignedRow = dao.getRow(today, UNASSIGNED_WIFI_LABEL)
+        if (unassignedRow != null && unassignedRow.bytesUsed > 0L &&
+            (prevSession.isPendingUnassignedSwitch || prevSession.currentSessionNetwork == UNASSIGNED_WIFI_LABEL || moveCurrentSession)
+        ) {
+            movedBytes += dao.moveBytes(
+                date = today,
+                fromSsid = UNASSIGNED_WIFI_LABEL,
+                toSsid = trimmedName,
+                bytesToMove = unassignedRow.bytesUsed,
+                timestampMs = nowMs,
+                deleteSourceIfZero = true
+            )
+        }
+
+        val conn = WifiSsidResolver.resolveWifiConnectivityWithoutLocation(
+            context = context,
+            capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities
+        )
+        if (conn.isWifiConnected && conn.routerSignature.isNotBlank()) {
+            manualNetworkDao?.updateRouterSignature(trimmedName, conn.routerSignature)
+        }
+
+        val newSessionStartMs = if (moveCurrentSession && prevSession.currentSessionStartMs > 0L) {
+            prevSession.currentSessionStartMs
+        } else {
+            nowMs
+        }
+
+        checkpointStore.writeManualSessionState(
+            ManualWifiSessionState(
+                selectedNetwork = trimmedName,
+                currentSessionNetwork = trimmedName,
+                currentSessionBytes = movedBytes,
+                currentSessionStartMs = newSessionStartMs,
+                lastNetworkHandle = conn.networkHandle,
+                lastRouterSignature = conn.routerSignature,
+                isPendingUnassignedSwitch = false
+            )
+        )
+
+        // 3. Re-baseline / create today's active row on the newly activated network
+        val nsmToday = queryNsmIfPermitted(context, forceQuery = true, stateTransition = true)
+        onWifiStateObservedLocked(
+            connectedWifiSsid = if (conn.isWifiConnected) trimmedName else null,
+            counterBytes = conn.wifiCounterBytes,
+            accessStatus = WifiSsidAccessStatus.GRANTED,
+            nsmTodayWifiBytes = nsmToday
+        )
+    }
+
+    /**
+     * Transfers [bytesToMove] of today's tracked usage from [fromNetworkName] to [toNetworkName]
+     * (creating [toNetworkName] as a manual profile if it does not exist yet).
+     */
+    suspend fun moveUsageBetweenNetworks(
+        context: Context,
+        fromNetworkName: String,
+        toNetworkName: String,
+        bytesToMove: Long,
+        activateTargetAfterMove: Boolean = true
+    ): Long {
+        val fromTrimmed = fromNetworkName.trim()
+        val toTrimmed = toNetworkName.trim()
+        if (fromTrimmed.isBlank() || toTrimmed.isBlank() ||
+            toTrimmed == UNASSIGNED_WIFI_LABEL || fromTrimmed == toTrimmed || bytesToMove <= 0L
+        ) {
+            return 0L
+        }
+
+        return mutex.withLock {
+            syncCurrentStateLocked(
+                context = context,
+                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
+                forceNsmQuery = true
+            )
+
+            if (manualNetworkDao?.getByName(toTrimmed) == null) {
+                manualNetworkDao?.insertOrReplace(
+                    ManualWifiNetwork(
+                        name = toTrimmed,
+                        createdAtMs = timeProvider(),
+                        routerSignature = ""
+                    )
+                )
+            }
+
+            val today = dateProvider().toString()
+            val nowMs = timeProvider()
+            val moved = dao.moveBytes(
+                date = today,
+                fromSsid = fromTrimmed,
+                toSsid = toTrimmed,
+                bytesToMove = bytesToMove,
+                timestampMs = nowMs,
+                deleteSourceIfZero = (fromTrimmed == UNASSIGNED_WIFI_LABEL)
+            )
+
+            val prevSession = checkpointStore.readManualSessionState()
+            if (moved > 0L && prevSession.currentSessionNetwork == fromTrimmed) {
+                checkpointStore.writeManualSessionState(
+                    prevSession.copy(
+                        currentSessionBytes = (prevSession.currentSessionBytes - moved).coerceAtLeast(0L)
+                    )
+                )
+            }
+
+            if (activateTargetAfterMove) {
+                activateManualNetworkLocked(
+                    context = context,
+                    trimmedName = toTrimmed,
+                    moveCurrentSession = false
+                )
+            } else {
+                syncCurrentStateLocked(
+                    context = context,
+                    capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
+                    forceNsmQuery = true
+                )
+            }
+            moved
+        }
+    }
+
+    /**
+     * Attributes pre-tracking OS Wi-Fi bytes ("Earlier Today") to a named network.
+     */
+    suspend fun assignEarlierTodayTo(
+        context: Context,
+        toNetworkName: String,
+        bytesToAssign: Long,
+        activateTargetAfterAssign: Boolean = false
+    ) {
+        val trimmed = toNetworkName.trim()
+        if (trimmed.isBlank() || trimmed == UNASSIGNED_WIFI_LABEL || bytesToAssign <= 0L) return
+
+        mutex.withLock {
+            syncCurrentStateLocked(
+                context = context,
+                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
+                forceNsmQuery = true
+            )
+
             if (manualNetworkDao?.getByName(trimmed) == null) {
                 manualNetworkDao?.insertOrReplace(
                     ManualWifiNetwork(
@@ -312,83 +506,33 @@ class WifiSsidTrackerEngine(
                 )
             }
 
-            // 1. Flush any bytes accumulated up to this instant to the previous network
-            syncCurrentStateLocked(
-                context = context,
-                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities,
-                forceNsmQuery = true
-            )
-
             val today = dateProvider().toString()
             val nowMs = timeProvider()
-            val prevSession = checkpointStore.readManualSessionState()
-            var movedBytes = 0L
-
-            // 2. If user chose to move the current session (e.g. forgot to switch earlier), transfer those bytes
-            if (moveCurrentSession &&
-                prevSession.currentSessionNetwork.isNotBlank() &&
-                prevSession.currentSessionNetwork != trimmed &&
-                prevSession.currentSessionBytes > 0L
-            ) {
-                movedBytes += dao.moveBytes(
-                    date = today,
-                    fromSsid = prevSession.currentSessionNetwork,
-                    toSsid = trimmed,
-                    bytesToMove = prevSession.currentSessionBytes,
-                    timestampMs = nowMs,
-                    deleteSourceIfZero = (prevSession.currentSessionNetwork == UNASSIGNED_WIFI_LABEL)
-                )
-            }
-
-            // Also absorb any leftover unassigned switch bytes when assigning or moving
-            val unassignedRow = dao.getRow(today, UNASSIGNED_WIFI_LABEL)
-            if (unassignedRow != null && unassignedRow.bytesUsed > 0L &&
-                (prevSession.isPendingUnassignedSwitch || prevSession.currentSessionNetwork == UNASSIGNED_WIFI_LABEL || moveCurrentSession)
-            ) {
-                movedBytes += dao.moveBytes(
-                    date = today,
-                    fromSsid = UNASSIGNED_WIFI_LABEL,
-                    toSsid = trimmed,
-                    bytesToMove = unassignedRow.bytesUsed,
-                    timestampMs = nowMs,
-                    deleteSourceIfZero = true
-                )
-            }
-
-            val conn = WifiSsidResolver.resolveWifiConnectivityWithoutLocation(
-                context = context,
-                capabilitiesOverride = WifiBackgroundTracker.latestWifiCapabilities
+            dao.recordDelta(
+                date = today,
+                ssid = trimmed,
+                deltaBytes = bytesToAssign,
+                timestampMs = nowMs
             )
-            if (conn.isWifiConnected && conn.routerSignature.isNotBlank()) {
-                manualNetworkDao?.updateRouterSignature(trimmed, conn.routerSignature)
+
+            val checkpoint = checkpointStore.readCheckpoint()
+            if (checkpoint.baselineDate == today && checkpoint.trackedAtNsmAnchorBytes >= 0L) {
+                checkpointStore.writeCheckpoint(
+                    checkpoint.copy(
+                        trackedAtNsmAnchorBytes = checkpoint.trackedAtNsmAnchorBytes + bytesToAssign
+                    )
+                )
             }
 
-            val newSessionStartMs = if (moveCurrentSession && prevSession.currentSessionStartMs > 0L) {
-                prevSession.currentSessionStartMs
+            if (activateTargetAfterAssign) {
+                activateManualNetworkLocked(
+                    context = context,
+                    trimmedName = trimmed,
+                    moveCurrentSession = false
+                )
             } else {
-                nowMs
+                refreshPublishedSessionStateLocked(_activeSsidFlow.value)
             }
-
-            checkpointStore.writeManualSessionState(
-                ManualWifiSessionState(
-                    selectedNetwork = trimmed,
-                    currentSessionNetwork = trimmed,
-                    currentSessionBytes = movedBytes,
-                    currentSessionStartMs = newSessionStartMs,
-                    lastNetworkHandle = conn.networkHandle,
-                    lastRouterSignature = conn.routerSignature,
-                    isPendingUnassignedSwitch = false
-                )
-            )
-
-            // 3. Re-baseline / create today's active row on the newly activated network
-            val nsmToday = queryNsmIfPermitted(context, forceQuery = true, stateTransition = true)
-            onWifiStateObservedLocked(
-                connectedWifiSsid = if (conn.isWifiConnected) trimmed else null,
-                counterBytes = conn.wifiCounterBytes,
-                accessStatus = WifiSsidAccessStatus.GRANTED,
-                nsmTodayWifiBytes = nsmToday
-            )
         }
     }
 
@@ -551,15 +695,16 @@ class WifiSsidTrackerEngine(
             return matchedName
         }
 
-        // Case 2: Wi-Fi switched to a different, unrecognized router while another network was active.
+        // Case 2: Wi-Fi switched to a different, unrecognized router while another network was active
+        // (works even across a temporary Wi-Fi disconnect or when only 1 manual network is saved).
         // Hold new bytes in Unassigned so we don't pollute the old network's usage!
-        if (handleChanged &&
-            session.selectedNetwork.isNotBlank() &&
-            sig.isNotBlank() &&
-            session.lastRouterSignature.isNotBlank() &&
-            sig != session.lastRouterSignature &&
-            manualNetworks.size > 1
-        ) {
+        val selectedProfile = manualNetworks.firstOrNull { it.name == session.selectedNetwork }
+        val knownActiveSig = selectedProfile?.routerSignature.orEmpty()
+        val routerDiffersFromActive = sig.isNotBlank() && (
+            (session.lastRouterSignature.isNotBlank() && sig != session.lastRouterSignature) ||
+                (knownActiveSig.isNotBlank() && sig != knownActiveSig)
+            )
+        if (session.selectedNetwork.isNotBlank() && sigMatches.isEmpty() && routerDiffersFromActive) {
             checkpointStore.writeManualSessionState(
                 session.copy(
                     currentSessionNetwork = UNASSIGNED_WIFI_LABEL,

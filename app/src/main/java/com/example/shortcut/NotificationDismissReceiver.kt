@@ -26,6 +26,7 @@ class NotificationDismissReceiver : BroadcastReceiver() {
 
         const val ACTION_LAUNCHER_DISMISSED = "com.example.ACTION_LAUNCHER_DISMISSED"
         const val ACTION_SHORTCUT_DISMISSED = "com.example.shortcut.ACTION_SHORTCUT_DISMISSED"
+        const val ACTION_SHORTCUT_SUMMARY_DISMISSED = "com.example.shortcut.ACTION_SHORTCUT_SUMMARY_DISMISSED"
         const val ACTION_REMOVE_SHORTCUT = "com.example.shortcut.ACTION_REMOVE_SHORTCUT"
         const val ACTION_KILL_SHORTCUT = "com.example.shortcut.ACTION_KILL_SHORTCUT"
         const val ACTION_RUN_ALL_SHORTCUTS = "com.example.shortcut.ACTION_RUN_ALL_SHORTCUTS"
@@ -54,6 +55,28 @@ class NotificationDismissReceiver : BroadcastReceiver() {
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             return PendingIntent.getBroadcast(context, 7001, intent, flags)
+        }
+
+        /**
+         * Creates an instant delete PendingIntent for the organized shortcut group summary.
+         */
+        fun createSummaryDeleteIntent(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationDismissReceiver::class.java).apply {
+                action = ACTION_SHORTCUT_SUMMARY_DISMISSED
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getBroadcast(context, 7003, intent, flags)
+        }
+
+        /**
+         * Creates an instant delete PendingIntent for the organized shortcut group summary.
+         */
+        fun createSummaryDeleteIntent(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationDismissReceiver::class.java).apply {
+                action = ACTION_SHORTCUT_SUMMARY_DISMISSED
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            return PendingIntent.getBroadcast(context, 7003, intent, flags)
         }
 
         /**
@@ -114,15 +137,20 @@ class NotificationDismissReceiver : BroadcastReceiver() {
             }
             ACTION_SHORTCUT_DISMISSED -> {
                 val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID) ?: return
-                val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
-                // Only respawn if the shortcut is configured as ongoing / pinned and not locked
                 val shortcut = ShortcutNotificationPreferences.getShortcutById(context, shortcutId)
-                if (shortcut != null && shortcut.isOngoing && shortcut.isEnabled && !shortcut.isLocked) {
+                if (shortcut != null && shortcut.isEnabled && !shortcut.isLocked) {
                     try {
-                        ShortcutNotificationManager.respawnShortcutImmediately(context, shortcutId, notificationId)
+                        ShortcutNotificationManager.respawnAllShortcutsOrganized(context)
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to immediately respawn shortcut notification $shortcutId", e)
+                        Log.e(TAG, "Failed to immediately respawn organized shortcut group after $shortcutId", e)
                     }
+                }
+            }
+            ACTION_SHORTCUT_SUMMARY_DISMISSED -> {
+                try {
+                    ShortcutNotificationManager.respawnAllShortcutsOrganized(context)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to immediately respawn organized shortcut group", e)
                 }
             }
             ACTION_REMOVE_SHORTCUT -> {

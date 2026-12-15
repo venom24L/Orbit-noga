@@ -314,6 +314,44 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun moveUsageBetweenNetworks(
+        context: Context,
+        fromName: String,
+        toName: String,
+        bytesToMove: Long,
+        activateAfterMove: Boolean
+    ) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).moveUsageBetweenNetworks(
+                context = appCtx,
+                fromNetworkName = fromName,
+                toNetworkName = toName,
+                bytesToMove = bytesToMove,
+                activateTargetAfterMove = activateAfterMove
+            )
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
+    fun assignEarlierTodayTo(
+        context: Context,
+        toName: String,
+        bytesToAssign: Long,
+        activateAfterAssign: Boolean
+    ) {
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            WifiSsidTrackerEngine.getInstance(appCtx).assignEarlierTodayTo(
+                context = appCtx,
+                toNetworkName = toName,
+                bytesToAssign = bytesToAssign,
+                activateTargetAfterAssign = activateAfterAssign
+            )
+            WifiMonitorManager.refreshTodayWifiTotalBytes(appCtx)
+        }
+    }
+
     fun setAppUsageFilter(context: Context, filter: AppUsageTransportFilter) {
         appUsageFilterFlow.value = filter
         val appCtx = context.applicationContext

@@ -9,12 +9,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -105,6 +101,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import java.io.FileOutputStream
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.text.style.TextDirection
+import com.example.ui.components.OrbitMetricReadout
+import com.example.ui.components.OrbitProportionalBar
+import com.example.ui.components.OrbitRadii
+import com.example.ui.components.OrbitScreenHeader
+import com.example.ui.components.OrbitSectionCard
+import com.example.ui.components.OrbitSegmentedControl
+import com.example.ui.components.OrbitStatusPill
 import com.example.ui.theme.*
 import com.example.data.ArtworkEntry
 import com.example.data.OrbitDatabase
@@ -177,6 +183,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             var activeTheme by remember { mutableStateOf(ThemePreferences.getSelectedTheme(context)) }
+            var appearanceMode by remember { mutableStateOf(ThemePreferences.getAppearanceMode(context)) }
             var currentLanguage by remember { mutableStateOf(ThemePreferences.getLanguage(context)) }
             var showLangSelect by remember { mutableStateOf(!ThemePreferences.isLangSelected(context)) }
             var showUsernameInput by remember { mutableStateOf(!ThemePreferences.hasUsername(context)) }
@@ -185,10 +192,14 @@ class MainActivity : ComponentActivity() {
             val layoutDirection = if (currentLanguage == "ar" || currentLanguage == "fa") LayoutDirection.Rtl else LayoutDirection.Ltr
 
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                MyApplicationTheme(accentColor = activeTheme.getColor()) {
+                MyApplicationTheme(
+                    accentColor = activeTheme.getColor(),
+                    accentThemeId = activeTheme.id,
+                    appearanceMode = appearanceMode
+                ) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
-                        containerColor = DeepDark
+                        containerColor = MaterialTheme.colorScheme.background
                     ) { innerPadding ->
                         if (showLangSelect) {
                             LanguageSelectionScreen(
@@ -205,18 +216,18 @@ class MainActivity : ComponentActivity() {
                                     ThemePreferences.setLangSelected(context, true)
                                     showLangSelect = false
                                 },
-                                accentColor = activeTheme.getColor()
+                                accentColor = MaterialTheme.colorScheme.primary
                             )
                         } else if (showUsernameInput) {
                             UsernameOnboardingScreen(
-                                accentColor = activeTheme.getColor(),
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 onFinished = {
                                     showUsernameInput = false
                                 }
                             )
                         } else if (showIntro) {
                             IntroSequenceScreen(
-                                accentColor = activeTheme.getColor(),
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 onFinished = {
                                     ThemePreferences.setIntroSeen(context, true)
                                     showIntro = false
@@ -227,6 +238,11 @@ class MainActivity : ComponentActivity() {
                                 paddingValues = innerPadding,
                                 activeTheme = activeTheme,
                                 onThemeChanged = { newTheme -> activeTheme = newTheme },
+                                appearanceMode = appearanceMode,
+                                onAppearanceModeChanged = { newMode ->
+                                    ThemePreferences.setAppearanceMode(context, newMode)
+                                    appearanceMode = newMode
+                                },
                                 currentLanguage = currentLanguage,
                                 onLanguageChanged = { lang ->
                                     if (currentLanguage != lang) {
@@ -318,6 +334,8 @@ fun MainScreen(
     paddingValues: PaddingValues,
     activeTheme: NeonTheme,
     onThemeChanged: (NeonTheme) -> Unit,
+    appearanceMode: String = ThemePreferences.APPEARANCE_SYSTEM,
+    onAppearanceModeChanged: (String) -> Unit = {},
     currentLanguage: String,
     onLanguageChanged: (String) -> Unit,
     isOverlayGrantedFlow: MutableStateFlow<Boolean>,
@@ -331,7 +349,7 @@ fun MainScreen(
     var selectedTab by remember { mutableStateOf(MainTab.ORBIT) }
     val openWifiTabSignal by openWifiTabSignalFlow.collectAsState()
 
-    val accentColor = activeTheme.getColor()
+    val accentColor = MaterialTheme.colorScheme.primary
 
     // Live interactive tour state
     var isLiveTourActive by remember { mutableStateOf(!ThemePreferences.isLiveTourCompleted(context)) }
@@ -341,12 +359,15 @@ fun MainScreen(
         currentTourStep = newStep
         when (newStep) {
             TourStep.ACTIVATE_ORBIT,
-            TourStep.ORBIT_RING_FEATURES -> {
+            TourStep.ORBIT_OVERLAY_TOOLS -> {
                 selectedTab = MainTab.ORBIT
             }
-            TourStep.FIND_SHORTCUT_SECTION,
+            TourStep.STUDIO_CUSTOMIZATION,
             TourStep.PIN_SYSTEM_SHORTCUTS -> {
                 selectedTab = MainTab.STUDIO
+            }
+            TourStep.WIFI_AND_APP_USAGE -> {
+                selectedTab = MainTab.WIFI
             }
         }
     }
@@ -410,63 +431,78 @@ fun MainScreen(
         }
     )
 
+    val ext = OrbitTheme.colors
+    val primary = MaterialTheme.colorScheme.primary
+    val layoutDirection = LocalLayoutDirection.current
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .padding(paddingValues),
-        containerColor = DeepDark,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF0D0E15))
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(22.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(OrbitRadii.cardLarge),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, ext.borderSubtle),
+                    tonalElevation = if (ext.isDark) 0.dp else 2.dp,
+                    shadowElevation = if (ext.isDark) 0.dp else 4.dp
                 ) {
-                    MainTab.values().forEach { tab ->
-                        val isSelected = selectedTab == tab
-                        val signalOrange = Color(0xFFFF6B35)
-                        val inkDim = Color(0xFF5A6178)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MainTab.values().forEach { tab ->
+                            val isSelected = selectedTab == tab
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) signalOrange.copy(alpha = 0.18f) else Color.Transparent)
-                                .clickable { selectedTab = tab }
-                                .padding(vertical = 6.dp, horizontal = 4.dp)
-                                .testTag("main_tab_${tab.name.lowercase()}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(
+                                            alpha = if (ext.isDark) 0.7f else 0.9f
+                                        ) else Color.Transparent
+                                    )
+                                    .clickable { selectedTab = tab }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                                    .testTag("main_tab_${tab.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = stringResource(id = tab.titleResId),
-                                    tint = if (isSelected) signalOrange else inkDim,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(id = tab.titleResId),
-                                    color = if (isSelected) signalOrange else inkDim,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.4.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = stringResource(id = tab.titleResId),
+                                        tint = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = stringResource(id = tab.titleResId),
+                                        color = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            letterSpacing = rtlSafeLetterSpacing(0.2.sp, layoutDirection)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -482,11 +518,12 @@ fun MainScreen(
             when (selectedTab) {
                 MainTab.ORBIT -> OrbitTabContent(
                     context = context,
-                    accentColor = accentColor,
+                    accentColor = primary,
                     username = currentUsername,
                     isServiceRunning = isServiceRunning,
                     isServiceRunnable = isServiceRunnable,
                     onRequestOverlay = onRequestOverlay,
+                    onNavigateToStudio = { selectedTab = MainTab.STUDIO },
                     onToggleService = {
                         if (!Settings.canDrawOverlays(context)) {
                             onRequestOverlay()
@@ -504,11 +541,11 @@ fun MainScreen(
                 )
                 MainTab.WIFI -> WifiUsageTabScreen(
                     context = context,
-                    accentColor = accentColor
+                    accentColor = primary
                 )
                 MainTab.STUDIO -> StudioTabContent(
                     context = context,
-                    accentColor = accentColor,
+                    accentColor = primary,
                     activeTheme = activeTheme,
                     onThemeChanged = onThemeChanged,
                     isServiceRunning = isServiceRunning,
@@ -520,15 +557,20 @@ fun MainScreen(
                         }
                     },
                     isNotificationGranted = isNotificationGranted,
-                    initialStudioMode = if (openShortcutDirectly || currentTourStep == TourStep.FIND_SHORTCUT_SECTION || currentTourStep == TourStep.PIN_SYSTEM_SHORTCUTS) 3 else 0
+                    initialStudioMode = if (openShortcutDirectly || (isLiveTourActive && currentTourStep == TourStep.PIN_SYSTEM_SHORTCUTS)) 3 else 0
                 )
                 MainTab.TOOLS -> ToolsTabContent(
                     context = context,
-                    accentColor = accentColor
+                    accentColor = primary
                 )
                 MainTab.SETTINGS -> SettingsTabContent(
                     context = context,
-                    accentColor = accentColor,
+                    accentColor = primary,
+                    activeTheme = activeTheme,
+                    onThemeChanged = onThemeChanged,
+                    isServiceRunning = isServiceRunning,
+                    appearanceMode = appearanceMode,
+                    onAppearanceModeChanged = onAppearanceModeChanged,
                     currentUsername = currentUsername,
                     onUsernameChanged = { newUsername -> currentUsername = newUsername },
                     currentLanguage = currentLanguage,
@@ -585,16 +627,15 @@ fun OrbitTabContent(
     isServiceRunning: Boolean,
     isServiceRunnable: Boolean,
     onRequestOverlay: () -> Unit,
-    onToggleService: () -> Unit
+    onToggleService: () -> Unit,
+    onNavigateToStudio: () -> Unit = {}
 ) {
-    var bubbleSize by remember { mutableStateOf(ThemePreferences.getBubbleSize(context)) }
-
-    val signalOrange = Color(0xFFFF6B35)
-    val trackBlue = Color(0xFF3D9BFF)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
-
+    val bubbleSize by remember { mutableStateOf(ThemePreferences.getBubbleSize(context)) }
+    val ext = OrbitTheme.colors
+    val primary = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
+    val hasOverlayPermission = Settings.canDrawOverlays(context)
+    val isFloatingActive = isServiceRunning && hasOverlayPermission
 
     Column(
         modifier = Modifier
@@ -603,166 +644,172 @@ fun OrbitTabContent(
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Top Header: Hello, [Username]
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(id = R.string.launch_control_header),
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(id = R.string.hello_username, username),
-                    color = inkLight,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isServiceRunning) Color(0x2200E676) else Color(0x22FF2A85))
-                    .border(1.dp, if (isServiceRunning) Color(0xFF00E676) else Color(0xFFFF2A85), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = if (isServiceRunning) stringResource(id = R.string.service_active) else stringResource(id = R.string.service_inactive),
-                    color = if (isServiceRunning) Color(0xFF00E676) else Color(0xFFFF2A85),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // System Performance & Real-Time RAM Monitor Card
-        SystemPerformanceRamCard(
-            context = context,
-            accentColor = accentColor,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Quick Controls Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Floating Service Card
-            val hasOverlayPermission = Settings.canDrawOverlays(context)
-            val isFloatingActive = isServiceRunning && hasOverlayPermission
-            Card(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
-                    .clickable {
+        OrbitScreenHeader(
+            eyebrow = stringResource(id = R.string.launch_control_header),
+            title = stringResource(id = R.string.hello_username, username),
+            eyebrowColor = primary,
+            trailing = {
+                OrbitStatusPill(
+                    text = if (isServiceRunning) stringResource(id = R.string.service_active) else stringResource(id = R.string.service_inactive),
+                    color = if (isServiceRunning) ext.statusSuccess else ext.statusDanger,
+                    isPulsing = isServiceRunning,
+                    onClick = {
                         if (!hasOverlayPermission) {
                             onRequestOverlay()
                         } else {
                             onToggleService()
                         }
+                    }
+                )
+            }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SystemPerformanceRamCard(
+            context = context,
+            accentColor = primary,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Quick Controls 2-Column Equal-Height Cards
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card 1: Floating Bubble Service
+            OrbitSectionCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                    .clickable {
+                        if (!hasOverlayPermission) onRequestOverlay() else onToggleService()
                     },
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(16.dp)
+                cornerRadius = OrbitRadii.cardMedium,
+                borderColor = if (isFloatingActive) ext.statusSuccess.copy(alpha = 0.45f) else ext.borderSubtle,
+                contentPadding = PaddingValues(14.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isFloatingActive) ext.statusSuccess.copy(alpha = 0.16f)
+                                else ext.cardElevated
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayCircle,
                             contentDescription = null,
-                            tint = if (isFloatingActive) Color(0xFF10B981) else trackBlue,
+                            tint = if (isFloatingActive) ext.statusSuccess else ext.telemetryBlue,
                             modifier = Modifier.size(18.dp)
                         )
-                        Switch(
-                            checked = isFloatingActive,
-                            onCheckedChange = { _ ->
-                                if (!hasOverlayPermission) {
-                                    onRequestOverlay()
-                                } else {
-                                    onToggleService()
-                                }
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF10B981),
-                                uncheckedThumbColor = Color(0xFF9E9E9E),
-                                uncheckedTrackColor = Color(0xFF2A2E3D),
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.floating_service),
-                        color = Color(0xFF8E94A8),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        softWrap = true
+                    Switch(
+                        checked = isFloatingActive,
+                        onCheckedChange = { _ ->
+                            if (!hasOverlayPermission) onRequestOverlay() else onToggleService()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = ext.statusSuccess,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = ext.cardElevated,
+                            uncheckedBorderColor = ext.borderSubtle
+                        )
                     )
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(id = R.string.floating_service),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (hasOverlayPermission) {
+                        stringResource(id = R.string.tap_bubble_to_launch)
+                    } else {
+                        stringResource(id = R.string.needs_overlay_perm_short)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasOverlayPermission) MaterialTheme.colorScheme.onSurfaceVariant else ext.statusWarning,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // Bubble Size Card
-            Card(
+            // Card 2: Bubble Size
+            OrbitSectionCard(
                 modifier = Modifier
                     .weight(1f)
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(16.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                    .clickable { onNavigateToStudio() },
+                cornerRadius = OrbitRadii.cardMedium,
+                contentPadding = PaddingValues(14.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.RadioButtonChecked,
                             contentDescription = null,
-                            tint = trackBlue,
+                            tint = primary,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = "$bubbleSize",
-                            color = signalOrange,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.bubble_size_dp),
-                        color = Color(0xFF8E94A8),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        softWrap = true
+                    OrbitMetricReadout(
+                        value = "$bubbleSize",
+                        unit = "dp",
+                        valueColor = primary,
+                        valueStyle = OrbitNumericStyles.heroTotal
                     )
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(id = R.string.bubble_size_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(id = R.string.bubble_size_card_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
     }
 }
 
@@ -850,19 +897,14 @@ fun SystemPerformanceRamCard(
         }
     }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val neonCyan = Color(0xFF00F0FF)
-    val trackBlue = Color(0xFF3D9BFF)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF8E95AA)
-    val emeraldGreen = Color(0xFF00E676)
-    val alertPink = Color(0xFFFF2A85)
+    val ext = OrbitTheme.colors
+    val primary = MaterialTheme.colorScheme.primary
+    val layoutDirection = LocalLayoutDirection.current
 
     val totalMem = metrics.totalMemBytes.coerceAtLeast(1L)
     val availMem = metrics.availMemBytes.coerceIn(0L, totalMem)
     val usedMem = (totalMem - availMem).coerceAtLeast(0L)
     val usedPercent = (usedMem.toDouble() / totalMem).toFloat().coerceIn(0.01f, 1f)
-    val usedPercentInt = (usedPercent * 100).toInt()
 
     val availGb = (availMem.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
     val totalGb = (totalMem.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
@@ -874,7 +916,7 @@ fun SystemPerformanceRamCard(
     } else {
         stringResource(id = R.string.status_high_usage_warning)
     }
-    val statusColor = if (isOptimal) emeraldGreen else alertPink
+    val statusColor = if (isOptimal) ext.statusSuccess else ext.statusDanger
 
     var isCleaning by remember { mutableStateOf(false) }
     var cleanResultMsg by remember { mutableStateOf<String?>(null) }
@@ -905,14 +947,12 @@ fun SystemPerformanceRamCard(
         }
     }
 
-    // Smooth gauge & progress animations
     val animatedPercent by animateFloatAsState(
         targetValue = usedPercent,
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "RamPercentAnim"
     )
 
-    // Pulsing live HUD radar & telemetry beacon
     val infiniteTransition = rememberInfiniteTransition(label = "RamTelemetryPulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.35f,
@@ -943,36 +983,14 @@ fun SystemPerformanceRamCard(
     )
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(
-                1.dp,
-                Brush.horizontalGradient(
-                    listOf(
-                        trackBlue.copy(alpha = 0.45f),
-                        signalOrange.copy(alpha = 0.35f),
-                        trackBlue.copy(alpha = 0.2f)
-                    )
-                ),
-                RoundedCornerShape(22.dp)
-            ),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0C101C)),
-        shape = RoundedCornerShape(22.dp)
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(OrbitRadii.cardLarge),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (ext.isDark) 0.dp else 2.dp),
+        border = BorderStroke(1.dp, ext.borderSubtle)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF0F1526),
-                            Color(0xFF0A0E18),
-                            Color(0xFF0D1220)
-                        )
-                    )
-                )
-        ) {
-            // Futuristic Top Accent Laser Line
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Clean 2.5dp Accent Cap
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -980,11 +998,8 @@ fun SystemPerformanceRamCard(
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                trackBlue.copy(alpha = 0.2f),
-                                neonCyan,
-                                signalOrange,
-                                statusColor,
-                                trackBlue.copy(alpha = 0.2f)
+                                primary,
+                                if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) statusColor else ext.telemetryCyan
                             )
                         )
                     )
@@ -995,7 +1010,7 @@ fun SystemPerformanceRamCard(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                // Header Row: Cockpit Telemetry Badge + Mode Switcher Pill
+                // Header Row: Telemetry Title + RAM / Wi-Fi Mode Switcher
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1006,165 +1021,24 @@ fun SystemPerformanceRamCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val headerTint = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) primary else ext.telemetryCyan
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) signalOrange.copy(alpha = 0.15f) else neonCyan.copy(alpha = 0.15f))
-                                .border(1.dp, if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) signalOrange.copy(alpha = 0.45f) else neonCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                                .background(headerTint.copy(alpha = 0.14f))
+                                .border(1.dp, headerTint.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) Icons.Default.Speed else Icons.Default.Wifi,
                                 contentDescription = null,
-                                tint = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) signalOrange else neonCyan,
-                                modifier = Modifier.size(18.dp)
+                                tint = headerTint,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(neonCyan.copy(alpha = pulseAlpha))
-                                )
-                                Text(
-                                    text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) "LIVE TELEMETRY // HARDWARE" else "LIVE TELEMETRY // NETWORK",
-                                    color = neonCyan,
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) stringResource(id = R.string.ram_monitor_title) else stringResource(id = R.string.wifi_monitor_title),
-                                color = inkLight,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.2.sp,
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    // Mode Switcher Pill (RAM / Wi-Fi)
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                            .padding(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // RAM Option
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) signalOrange else Color.Transparent)
-                                .clickable {
-                                    selectedMonitorMode = WifiMonitorPreferences.MODE_RAM
-                                    WifiMonitorPreferences.setSelectedMode(context, WifiMonitorPreferences.MODE_RAM)
-                                }
-                                .padding(horizontal = 7.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Memory,
-                                    contentDescription = null,
-                                    tint = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) Color.White else inkDim,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.mode_ram),
-                                    color = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) Color.White else inkDim,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-
-                        // Wi-Fi Option
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selectedMonitorMode == WifiMonitorPreferences.MODE_WIFI) neonCyan else Color.Transparent)
-                                .clickable {
-                                    selectedMonitorMode = WifiMonitorPreferences.MODE_WIFI
-                                    WifiMonitorPreferences.setSelectedMode(context, WifiMonitorPreferences.MODE_WIFI)
-                                }
-                                .padding(horizontal = 7.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Wifi,
-                                    contentDescription = null,
-                                    tint = if (selectedMonitorMode == WifiMonitorPreferences.MODE_WIFI) Color(0xFF0C101C) else inkDim,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.mode_wifi),
-                                    color = if (selectedMonitorMode == WifiMonitorPreferences.MODE_WIFI) Color(0xFF0C101C) else inkDim,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
-                    // RAM Live Status Pill Sub-row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "SYSTEM MEMORY USAGE",
-                            color = inkDim,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.5.sp
-                        )
-
-                        // Live Status Pill with glowing animated beacon
-                        val shortStatusText = if (isOptimal) {
-                            stringResource(id = R.string.status_optimal)
-                        } else {
-                            stringResource(id = R.string.status_high_usage)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(statusColor.copy(alpha = 0.12f))
-                                .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.5.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1173,14 +1047,358 @@ fun SystemPerformanceRamCard(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(statusColor.copy(alpha = pulseAlpha))
+                                        .background(ext.telemetryCyan.copy(alpha = pulseAlpha))
                                 )
                                 Text(
-                                    text = shortStatusText,
-                                    color = statusColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
+                                        stringResource(id = R.string.telemetry_live_hardware)
+                                    } else {
+                                        stringResource(id = R.string.telemetry_live_network)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.5.sp,
+                                        letterSpacing = rtlSafeLetterSpacing(0.6.sp, layoutDirection)
+                                    ),
+                                    color = ext.telemetryCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
+                                    stringResource(id = R.string.ram_monitor_title)
+                                } else {
+                                    stringResource(id = R.string.wifi_monitor_title)
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Mode Switcher Pill (RAM / Wi-Fi)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ext.cardElevated,
+                        border = BorderStroke(1.dp, ext.borderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            val isRam = selectedMonitorMode == WifiMonitorPreferences.MODE_RAM
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 36.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isRam) primary else Color.Transparent)
+                                    .clickable {
+                                        selectedMonitorMode = WifiMonitorPreferences.MODE_RAM
+                                        WifiMonitorPreferences.setSelectedMode(context, WifiMonitorPreferences.MODE_RAM)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Memory,
+                                        contentDescription = null,
+                                        tint = if (isRam) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(id = R.string.mode_ram),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isRam) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 36.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (!isRam) ext.telemetryCyan else Color.Transparent)
+                                    .clickable {
+                                        selectedMonitorMode = WifiMonitorPreferences.MODE_WIFI
+                                        WifiMonitorPreferences.setSelectedMode(context, WifiMonitorPreferences.MODE_WIFI)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Wifi,
+                                        contentDescription = null,
+                                        tint = if (!isRam) (if (ext.isDark) Color(0xFF041E24) else Color.White) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(id = R.string.mode_wifi),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (!isRam) (if (ext.isDark) Color(0xFF041E24) else Color.White) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (selectedMonitorMode == WifiMonitorPreferences.MODE_RAM) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.system_memory_usage),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        OrbitStatusPill(
+                            text = if (isOptimal) stringResource(id = R.string.status_optimal) else stringResource(id = R.string.status_high_usage),
+                            color = statusColor,
+                            isPulsing = true
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Balanced 2-Column HUD Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                            .background(ext.cardElevated)
+                            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Circular Arc Gauge
+                        Box(
+                            modifier = Modifier.size(104.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val trackAlphaColor = ext.borderSubtle
+                            val tipDotColor = MaterialTheme.colorScheme.onSurface
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokeWidth = 9.dp.toPx()
+                                val padding = strokeWidth / 2f + 4.dp.toPx()
+                                val arcRadius = (size.minDimension - padding * 2f) / 2f
+                                val arcCenter = Offset(size.width / 2f, size.height / 2f)
+
+                                val totalTicks = 18
+                                val startAngleDeg = 135f
+                                val sweepAngleDeg = 270f
+                                val activeSweepAngle = sweepAngleDeg * animatedPercent
+
+                                for (i in 0..totalTicks) {
+                                    val tickAngleDeg = startAngleDeg + (sweepAngleDeg * (i.toFloat() / totalTicks))
+                                    val tickAngleRad = Math.toRadians(tickAngleDeg.toDouble())
+                                    val isTickActive = (tickAngleDeg - startAngleDeg) <= activeSweepAngle
+
+                                    val outerR = arcRadius + 5.dp.toPx()
+                                    val innerR = arcRadius + 2.dp.toPx()
+
+                                    drawLine(
+                                        color = if (isTickActive) primary.copy(alpha = 0.85f) else trackAlphaColor,
+                                        start = Offset(
+                                            arcCenter.x + innerR * Math.cos(tickAngleRad).toFloat(),
+                                            arcCenter.y + innerR * Math.sin(tickAngleRad).toFloat()
+                                        ),
+                                        end = Offset(
+                                            arcCenter.x + outerR * Math.cos(tickAngleRad).toFloat(),
+                                            arcCenter.y + outerR * Math.sin(tickAngleRad).toFloat()
+                                        ),
+                                        strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+
+                                drawArc(
+                                    color = trackAlphaColor.copy(alpha = 0.65f),
+                                    startAngle = startAngleDeg,
+                                    sweepAngle = sweepAngleDeg,
+                                    useCenter = false,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                )
+
+                                val arcGradient = Brush.sweepGradient(
+                                    0.0f to ext.telemetryCyan,
+                                    0.5f to primary,
+                                    0.85f to statusColor,
+                                    1.0f to ext.telemetryCyan
+                                )
+                                drawArc(
+                                    brush = arcGradient,
+                                    startAngle = startAngleDeg,
+                                    sweepAngle = activeSweepAngle,
+                                    useCenter = false,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                )
+
+                                if (activeSweepAngle > 5f) {
+                                    val tipAngleRad = Math.toRadians((startAngleDeg + activeSweepAngle).toDouble())
+                                    val tipX = arcCenter.x + arcRadius * Math.cos(tipAngleRad).toFloat()
+                                    val tipY = arcCenter.y + arcRadius * Math.sin(tipAngleRad).toFloat()
+                                    drawCircle(
+                                        color = primary.copy(alpha = 0.45f),
+                                        radius = 6.dp.toPx(),
+                                        center = Offset(tipX, tipY)
+                                    )
+                                    drawCircle(
+                                        color = tipDotColor,
+                                        radius = 3.dp.toPx(),
+                                        center = Offset(tipX, tipY)
+                                    )
+                                }
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "${(animatedPercent * 100).toInt()}%",
+                                    style = OrbitNumericStyles.heroTotal.copy(
+                                        textDirection = TextDirection.Ltr
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.ram_load_label),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = rtlSafeLetterSpacing(0.6.sp, layoutDirection)
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Right Readout + 14-Segment Bar
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.ram_usage_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${"%.1f".format(availGb)} GB ${stringResource(id = R.string.unit_free)}",
+                                    style = OrbitNumericStyles.metricCompact,
+                                    color = ext.statusSuccess,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            val usedGb = (usedMem.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "%.1f".format(usedGb),
+                                        style = OrbitNumericStyles.heroTotal,
+                                        color = primary
+                                    )
+                                    Text(
+                                        text = stringResource(id = R.string.gb_used_label),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = primary.copy(alpha = 0.85f),
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                    Text(
+                                        text = "/ ${"%.1f".format(totalGb)} GB",
+                                        style = OrbitNumericStyles.metricCompact,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // 14-Segment Load Bar
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                val segmentCount = 14
+                                for (idx in 0 until segmentCount) {
+                                    val segFrac = (idx + 1).toFloat() / segmentCount
+                                    val isLit = segFrac <= (animatedPercent + 0.04f)
+                                    val segColor = when {
+                                        segFrac > 0.8f -> ext.statusDanger
+                                        segFrac > 0.5f -> primary
+                                        else -> ext.telemetryCyan
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                if (isLit) segColor else ext.borderSubtle.copy(alpha = 0.7f)
+                                            )
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Memory,
+                                    contentDescription = null,
+                                    tint = ext.telemetryBlue,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.active_engine_buffering),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.5.sp,
+                                        letterSpacing = rtlSafeLetterSpacing(0.4.sp, layoutDirection)
+                                    ),
+                                    color = ext.telemetryBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1188,476 +1406,65 @@ fun SystemPerformanceRamCard(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                // Hero Cockpit Layout: Circular Arc Speedometer + VU Load Meter
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x0EFFFFFF))
-                        .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // Circular HUD Arc Gauge
-                    Box(
-                        modifier = Modifier.size(96.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val strokeWidth = 8.dp.toPx()
-                            val padding = strokeWidth / 2f + 4.dp.toPx()
-                            val arcRadius = (size.minDimension - padding * 2f) / 2f
-                            val arcCenter = Offset(size.width / 2f, size.height / 2f)
-
-                            // 1. Draw perimeter graduation tick marks (135° to 405°)
-                            val totalTicks = 18
-                            val startAngleDeg = 135f
-                            val sweepAngleDeg = 270f
-                            val activeSweepAngle = sweepAngleDeg * animatedPercent
-
-                            for (i in 0..totalTicks) {
-                                val tickAngleDeg = startAngleDeg + (sweepAngleDeg * (i.toFloat() / totalTicks))
-                                val tickAngleRad = Math.toRadians(tickAngleDeg.toDouble())
-                                val isTickActive = (tickAngleDeg - startAngleDeg) <= activeSweepAngle
-
-                                val outerR = arcRadius + 5.dp.toPx()
-                                val innerR = arcRadius + 2.dp.toPx()
-
-                                val startX = arcCenter.x + innerR * Math.cos(tickAngleRad).toFloat()
-                                val startY = arcCenter.y + innerR * Math.sin(tickAngleRad).toFloat()
-                                val endX = arcCenter.x + outerR * Math.cos(tickAngleRad).toFloat()
-                                val endY = arcCenter.y + outerR * Math.sin(tickAngleRad).toFloat()
-
-                                drawLine(
-                                    color = if (isTickActive) signalOrange.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
-                                    start = Offset(startX, startY),
-                                    end = Offset(endX, endY),
-                                    strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-
-                            // 2. Background Track Arc
-                            drawArc(
-                                color = Color.White.copy(alpha = 0.08f),
-                                startAngle = startAngleDeg,
-                                sweepAngle = sweepAngleDeg,
-                                useCenter = false,
-                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                            )
-
-                            // 3. Active Foreground Gradient Arc
-                            val arcGradient = Brush.sweepGradient(
-                                0.0f to neonCyan,
-                                0.45f to signalOrange,
-                                0.85f to alertPink,
-                                1.0f to neonCyan
-                            )
-                            drawArc(
-                                brush = arcGradient,
-                                startAngle = startAngleDeg,
-                                sweepAngle = activeSweepAngle,
-                                useCenter = false,
-                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                            )
-
-                            // 4. Glowing Leading Orb at Arc Tip
-                            if (activeSweepAngle > 5f) {
-                                val tipAngleRad = Math.toRadians((startAngleDeg + activeSweepAngle).toDouble())
-                                val tipX = arcCenter.x + arcRadius * Math.cos(tipAngleRad).toFloat()
-                                val tipY = arcCenter.y + arcRadius * Math.sin(tipAngleRad).toFloat()
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = 3.dp.toPx(),
-                                    center = Offset(tipX, tipY)
-                                )
-                                drawCircle(
-                                    color = signalOrange.copy(alpha = 0.6f),
-                                    radius = 6.dp.toPx(),
-                                    center = Offset(tipX, tipY)
-                                )
-                            }
-                        }
-
-                        // Center Percentage Readout
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "${(animatedPercent * 100).toInt()}%",
-                                color = inkLight,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.5).sp
-                            )
-                            Text(
-                                text = "RAM LOAD",
-                                color = inkDim,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    }
-
-                    // Right Telemetry & Multi-Segment Meter
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.ram_usage_label),
-                                color = inkDim,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${"%.1f".format(availGb)} GB ${stringResource(id = R.string.unit_free)}",
-                                color = emeraldGreen,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // Used / Total primary readout
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val usedGb = (usedMem.toDouble() / (1024.0 * 1024.0 * 1024.0)).toFloat()
-                            Text(
-                                text = "%.1f".format(usedGb),
-                                color = signalOrange,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                            Text(
-                                text = "GB USED",
-                                color = signalOrange.copy(alpha = 0.8f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(bottom = 2.dp)
-                            )
-                            Text(
-                                text = "/ ${"%.1f".format(totalGb)} GB",
-                                color = inkLight.copy(alpha = 0.6f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(bottom = 2.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Multi-Segment Glowing VU Bar (14 segments)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            val segmentCount = 14
-                            for (idx in 0 until segmentCount) {
-                                val segFrac = (idx + 1).toFloat() / segmentCount
-                                val isLit = segFrac <= (animatedPercent + 0.04f)
-                                val segColor = when {
-                                    segFrac > 0.8f -> alertPink
-                                    segFrac > 0.5f -> signalOrange
-                                    else -> neonCyan
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(
-                                            if (isLit) segColor else Color.White.copy(alpha = 0.08f)
-                                        )
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Bottom dynamic chip
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Memory,
-                                contentDescription = null,
-                                tint = trackBlue,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "ACTIVE ENGINE BUFFERING",
-                                color = trackBlue.copy(alpha = 0.85f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // 3 Avionics Metric Pods (Available, Total, Orbit Heap)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Pod 1: Available RAM
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, emeraldGreen.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.5.dp)
-                                    .background(emeraldGreen)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 7.dp, vertical = 8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = emeraldGreen,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.ram_available_title),
-                                        color = inkDim,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = stringResource(id = R.string.ram_available_fmt, availGb),
-                                    color = emeraldGreen,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                // Decorative Activity Spark
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    val heights = listOf(4.dp, 8.dp, 11.dp, 6.dp)
-                                    heights.forEach { h ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(h)
-                                                .clip(RoundedCornerShape(1.dp))
-                                                .background(emeraldGreen.copy(alpha = 0.45f))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 2: Total RAM
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, trackBlue.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.5.dp)
-                                    .background(trackBlue)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 7.dp, vertical = 8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Storage,
-                                        contentDescription = null,
-                                        tint = trackBlue,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.ram_total_title),
-                                        color = inkDim,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = stringResource(id = R.string.ram_total_fmt, totalGb),
-                                    color = trackBlue,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                // Decorative Activity Spark
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    val heights = listOf(9.dp, 6.dp, 11.dp, 7.dp)
-                                    heights.forEach { h ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(h)
-                                                .clip(RoundedCornerShape(1.dp))
-                                                .background(trackBlue.copy(alpha = 0.45f))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 3: Orbit App Heap
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, signalOrange.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
-                            .clickable { performClean() },
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.5.dp)
-                                    .background(signalOrange)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 7.dp, vertical = 8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Layers,
-                                        contentDescription = null,
-                                        tint = signalOrange,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(id = R.string.app_heap_title),
-                                        color = inkDim,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = stringResource(id = R.string.app_heap_fmt, heapMb),
-                                    color = signalOrange,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                // Decorative Activity Spark
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    val heights = listOf(6.dp, 10.dp, 5.dp, 8.dp)
-                                    heights.forEach { h ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(h)
-                                                .clip(RoundedCornerShape(1.dp))
-                                                .background(signalOrange.copy(alpha = 0.45f))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Clean Orbit RAM Cockpit Action Bar
-                Button(
-                    onClick = { performClean() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("clean_ram_button"),
-                    enabled = !isCleaning,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = signalOrange.copy(alpha = 0.16f),
-                        contentColor = signalOrange,
-                        disabledContainerColor = signalOrange.copy(alpha = 0.08f),
-                        disabledContentColor = signalOrange.copy(alpha = 0.5f)
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCleaning) neonCyan.copy(alpha = 0.7f) else signalOrange.copy(alpha = 0.45f)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                ) {
+                    // 3 Metric Pods (Available, Total, clickable Orbit Heap)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RamMetricPod(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.CheckCircle,
+                            label = stringResource(id = R.string.ram_available_title),
+                            valueText = stringResource(id = R.string.ram_available_fmt, availGb),
+                            accentColor = ext.statusSuccess
+                        )
+                        RamMetricPod(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Default.Storage,
+                            label = stringResource(id = R.string.ram_total_title),
+                            valueText = stringResource(id = R.string.ram_total_fmt, totalGb),
+                            accentColor = ext.telemetryBlue
+                        )
+                        RamMetricPod(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { performClean() },
+                            icon = Icons.Default.Layers,
+                            label = stringResource(id = R.string.app_heap_title),
+                            valueText = stringResource(id = R.string.app_heap_fmt, heapMb),
+                            accentColor = primary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Clean Orbit RAM Primary Action Button
+                    Button(
+                        onClick = { performClean() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("clean_ram_button"),
+                        enabled = !isCleaning,
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            disabledContainerColor = ext.cardElevated,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 0.dp,
+                            pressedElevation = 0.dp,
+                            focusedElevation = 0.dp,
+                            hoveredElevation = 0.dp
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isCleaning) ext.telemetryCyan else primary.copy(alpha = 0.45f)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         if (isCleaning) {
                             val rotation by rememberInfiniteTransition(label = "cleanSpin").animateFloat(
@@ -1674,238 +1481,291 @@ fun SystemPerformanceRamCard(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .rotate(rotation),
-                                tint = neonCyan
+                                tint = ext.telemetryCyan
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(id = R.string.btn_cleaning),
-                                color = neonCyan,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ext.telemetryCyan
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.CleaningServices,
                                 contentDescription = stringResource(id = R.string.btn_clean_ram),
                                 modifier = Modifier.size(16.dp),
-                                tint = signalOrange
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(id = R.string.btn_clean_ram),
-                                color = signalOrange,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(signalOrange.copy(alpha = 0.2f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            Surface(
+                                shape = RoundedCornerShape(OrbitRadii.badge),
+                                color = primary.copy(alpha = 0.18f)
                             ) {
                                 Text(
-                                    text = "ORBIT HEAP",
-                                    color = signalOrange,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
+                                    text = stringResource(id = R.string.orbit_heap_badge),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = rtlSafeLetterSpacing(0.4.sp, layoutDirection)
+                                    ),
+                                    color = primary,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
                     }
-                }
 
-                // Clean Result Feedback Banner
-                AnimatedVisibility(
-                    visible = cleanResultMsg != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    cleanResultMsg?.let { msg ->
-                        Column {
-                            Spacer(modifier = Modifier.height(8.dp))
+                    AnimatedVisibility(
+                        visible = cleanResultMsg != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        cleanResultMsg?.let { msg ->
+                            Column {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(OrbitRadii.control),
+                                    color = ext.statusSuccess.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, ext.statusSuccess.copy(alpha = 0.35f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = ext.statusSuccess,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = msg,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ext.statusSuccess
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Overlay Service Impact Footer
+                    Surface(
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        color = ext.cardElevated,
+                        border = BorderStroke(1.dp, ext.borderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(emeraldGreen.copy(alpha = 0.12f))
-                                    .border(1.dp, emeraldGreen.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = emeraldGreen,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                Box(
+                                    modifier = Modifier.size(14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp * waveScale)
+                                            .clip(CircleShape)
+                                            .border(1.dp, statusColor.copy(alpha = waveAlpha), CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor)
+                                    )
+                                }
                                 Text(
-                                    text = msg,
-                                    color = emeraldGreen,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = stringResource(id = R.string.overlay_impact_title),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
 
-                // Floating Service Memory Impact Banner with Radar Ping
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x0EFFFFFF))
-                        .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Radar Wave Beacon
-                        Box(
-                            modifier = Modifier.size(14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp * waveScale)
-                                    .clip(CircleShape)
-                                    .border(1.dp, statusColor.copy(alpha = waveAlpha), CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor)
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
+                                maxLines = 1
                             )
                         }
-
-                        Text(
-                            text = stringResource(id = R.string.overlay_impact_title),
-                            color = inkDim,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = statusText,
-                        color = statusColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                } else {
+                    WifiMonitorCockpitContent(
+                        context = context,
+                        accentColor = primary,
+                        onOpenSettings = { showWifiSettingsDialog = true },
+                        configVersion = wifiConfigVersion
                     )
                 }
-            } else {
-                // WiFi Cockpit Content
-                WifiMonitorCockpitContent(
-                    context = context,
-                    accentColor = accentColor,
-                    onOpenSettings = { showWifiSettingsDialog = true },
-                    configVersion = wifiConfigVersion
+            }
+        }
+    }
+}
+
+@Composable
+private fun RamMetricPod(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    valueText: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val ext = OrbitTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ext.cardElevated,
+        border = BorderStroke(1.dp, ext.borderSubtle)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(accentColor)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = valueText,
+                    style = OrbitNumericStyles.metricReadout.copy(
+                        textDirection = TextDirection.Ltr
+                    ),
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
-}
 
 @Composable
 fun RealTimeStatsCard(context: Context, accentColor: Color) {
     var topApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    val primary = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(Unit) {
         val apps = AppCache.getApps(context)
         topApps = apps.sortedByDescending { it.usageTimeMs }.take(5)
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(18.dp)),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        shape = RoundedCornerShape(18.dp)
+    OrbitSectionCard(
+        cornerRadius = OrbitRadii.cardMedium,
+        contentPadding = PaddingValues(18.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(id = R.string.recent_usage_title),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor
-                )
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Default.Info,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = stringResource(id = R.string.recent_usage_subtitle),
-                fontSize = 11.sp,
-                color = TextSecondary
+                text = stringResource(id = R.string.recent_usage_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = primary
             )
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = null,
+                tint = primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(id = R.string.recent_usage_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            if (topApps.isEmpty()) {
-                Text(
-                    text = stringResource(id = R.string.no_recent_activity),
-                    fontSize = 12.sp,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                )
-            } else {
-                topApps.forEach { app ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+        if (topApps.isEmpty()) {
+            Text(
+                text = stringResource(id = R.string.no_recent_activity),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+            )
+        } else {
+            topApps.forEach { app ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(OrbitRadii.badge),
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
+                        val timeMinutes = app.usageTimeMs / (1000 * 60)
                         Text(
-                            text = app.label,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            text = if (timeMinutes > 0) "${timeMinutes}m used" else "Recently active",
+                            style = OrbitNumericStyles.metricCompact,
+                            color = primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(accentColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            val timeMinutes = app.usageTimeMs / (1000 * 60)
-                            Text(
-                                text = if (timeMinutes > 0) "${timeMinutes}m used" else "Recently active",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor
-                            )
-                        }
                     }
                 }
             }
@@ -1946,8 +1806,10 @@ fun CircularCropDialog(
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val neonBlue = Color(0xFF3D9BFF)
+    val primary = MaterialTheme.colorScheme.primary
+    val outerGlow = OrbitTheme.colors.telemetryCyan
+    val cropCanvasBg = SlateDarkBackground
+    val cropMaskColor = Color(0xEE06080C)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1956,7 +1818,7 @@ fun CircularCropDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF050508))
+                .background(cropCanvasBg)
         ) {
             if (sourceBitmap != null) {
                 BoxWithConstraints(
@@ -1985,7 +1847,7 @@ fun CircularCropDialog(
                                     scale = newScale
                                     offset = Offset(
                                         x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                        y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                        y = (offset.y + pan.y).coerceAtLeast(-maxPanY).coerceAtMost(maxPanY)
                                     )
                                 }
                             }
@@ -2015,19 +1877,19 @@ fun CircularCropDialog(
                                 addRect(Rect(0f, 0f, size.width, size.height))
                                 addOval(Rect(cX - cropCircleRadius, cY - cropCircleRadius, cX + cropCircleRadius, cY + cropCircleRadius))
                             }
-                            drawPath(overlayPath, color = Color(0xEE050508))
+                            drawPath(overlayPath, color = cropMaskColor)
 
-                            // 3. Outer Neon Blue Glow Ring
+                            // 3. Outer Glow Ring
                             drawCircle(
-                                color = neonBlue.copy(alpha = 0.4f),
+                                color = outerGlow.copy(alpha = 0.35f),
                                 radius = cropCircleRadius + 4.dp.toPx(),
                                 center = Offset(cX, cY),
                                 style = Stroke(width = 6.dp.toPx())
                             )
 
-                            // 4. Inner Signal Orange Ring
+                            // 4. Inner Primary Crop Ring
                             drawCircle(
-                                color = signalOrange,
+                                color = primary,
                                 radius = cropCircleRadius,
                                 center = Offset(cX, cY),
                                 style = Stroke(width = 3.dp.toPx())
@@ -2039,19 +1901,26 @@ fun CircularCropDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 40.dp, start = 16.dp, end = 16.dp)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp, start = 16.dp, end = 16.dp)
                             .align(Alignment.TopCenter),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(id = R.string.cancel),
+                                tint = SlateDarkInkPrimary
+                            )
                         }
                         Text(
                             text = stringResource(id = R.string.crop_floating_bubble),
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SlateDarkInkPrimary
                         )
                         IconButton(
                             onClick = {
@@ -2062,29 +1931,40 @@ fun CircularCropDialog(
                                     cropRadiusOnScreen = cropCircleRadius
                                 )
                                 onCropped(cropped)
-                            }
+                            },
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.Check, contentDescription = "Confirm", tint = signalOrange, modifier = Modifier.size(28.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = stringResource(id = R.string.save_changes),
+                                tint = primary,
+                                modifier = Modifier.size(26.dp)
+                            )
                         }
                     }
 
                     // Bottom Controls Guide
-                    Text(
-                        text = stringResource(id = R.string.crop_guide_hint),
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
+                    Surface(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 36.dp)
-                            .background(Color(0xFF0D0E15).copy(alpha = 0.85f), RoundedCornerShape(14.dp))
-                            .border(1.dp, signalOrange.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                            .navigationBarsPadding()
+                            .padding(bottom = 28.dp, start = 20.dp, end = 20.dp),
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        color = SlateDarkSurface.copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, primary.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.crop_guide_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateDarkInkPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = signalOrange)
+                    CircularProgressIndicator(color = primary)
                 }
             }
         }
@@ -2164,23 +2044,27 @@ fun CreativeDrawingCanvasSection(
     onDrawingSaved: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
+
     var paths by remember { mutableStateOf(listOf<DrawnPath>()) }
     var currentPoints by remember { mutableStateOf(listOf<Offset>()) }
-    var currentColor by remember { mutableStateOf(Color(0xFFFF6B35)) }
+    var currentColor by remember { mutableStateOf(Color(0xFF22D3EE)) }
     var brushSize by remember { mutableStateOf(10f) }
     var isEraserMode by remember { mutableStateOf(false) }
 
     var canvasSizePx by remember { mutableStateOf(0f) }
 
+    val canvasWellColor = SlateDarkBackground
     val presetColors = listOf(
-        Color(0xFFFF6B35), // Signal Orange
-        Color(0xFF00E5FF), // Neon Cyan
-        Color(0xFFFF2A85), // Neon Pink
-        Color(0xFF00E676), // Neon Green
-        Color(0xFFFFD600), // Neon Yellow
+        Color(0xFF22D3EE), // Cyan
+        Color(0xFFFF3B8D), // Pink
+        Color(0xFF10E882), // Green
+        Color(0xFFD946EF), // Purple
+        Color(0xFFFACC15), // Yellow
+        Color(0xFFFF6B35), // Orange
         Color(0xFFFFFFFF), // White
-        Color(0xFFD500F9), // Neon Purple
-        Color(0xFF050508)  // Space Black
+        Color(0xFF0B0E14)  // Slate Black
     )
 
     fun renderDrawnBitmap(): Bitmap {
@@ -2243,15 +2127,12 @@ fun CreativeDrawingCanvasSection(
         return finalBitmap
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0C14)),
-        shape = RoundedCornerShape(20.dp)
+    OrbitSectionCard(
+        cornerRadius = OrbitRadii.cardLarge,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -2259,15 +2140,20 @@ fun CreativeDrawingCanvasSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(imageVector = Icons.Default.Brush, contentDescription = null, tint = Color(0xFFFF6B35), modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Brush,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
-                        text = "CANVAS PAINTER",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        letterSpacing = 1.sp
+                        text = stringResource(id = R.string.canvas_painter_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -2275,19 +2161,31 @@ fun CreativeDrawingCanvasSection(
                     IconButton(
                         onClick = { if (paths.isNotEmpty()) paths = paths.dropLast(1) },
                         modifier = Modifier
-                            .size(34.dp)
-                            .background(Color.White.copy(alpha = 0.06f), CircleShape)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(ext.cardElevated)
                     ) {
-                        Icon(imageVector = Icons.Default.Undo, contentDescription = "Undo", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.Undo,
+                            contentDescription = "Undo",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
                     IconButton(
                         onClick = { paths = emptyList() },
                         modifier = Modifier
-                            .size(34.dp)
-                            .background(Color.White.copy(alpha = 0.06f), CircleShape)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(ext.statusDanger.copy(alpha = 0.14f))
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = "Clear", tint = Color(0xFFFF453A), modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Clear",
+                            tint = ext.statusDanger,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -2299,8 +2197,8 @@ fun CreativeDrawingCanvasSection(
                 modifier = Modifier
                     .size(220.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF050508))
-                    .border(2.dp, Color(0xFFFF6B35).copy(alpha = 0.6f), CircleShape)
+                    .background(canvasWellColor)
+                    .border(2.dp, primary.copy(alpha = 0.65f), CircleShape)
                     .pointerInput(isEraserMode, currentColor, brushSize) {
                         detectDragGestures(
                             onDragStart = { offset ->
@@ -2314,7 +2212,7 @@ fun CreativeDrawingCanvasSection(
                                 if (currentPoints.isNotEmpty()) {
                                     paths = paths + DrawnPath(
                                         points = currentPoints,
-                                        color = if (isEraserMode) Color(0xFF050508) else currentColor,
+                                        color = if (isEraserMode) canvasWellColor else currentColor,
                                         strokeWidth = brushSize,
                                         isEraser = isEraserMode
                                     )
@@ -2351,7 +2249,7 @@ fun CreativeDrawingCanvasSection(
                     if (currentPoints.size > 1) {
                         for (i in 0 until currentPoints.size - 1) {
                             drawLine(
-                                color = if (isEraserMode) Color(0xFF050508) else currentColor,
+                                color = if (isEraserMode) canvasWellColor else currentColor,
                                 start = currentPoints[i],
                                 end = currentPoints[i + 1],
                                 strokeWidth = brushSize,
@@ -2372,13 +2270,14 @@ fun CreativeDrawingCanvasSection(
                 IconButton(
                     onClick = { isEraserMode = !isEraserMode },
                     modifier = Modifier
-                        .size(38.dp)
-                        .background(if (isEraserMode) Color(0xFFFF6B35) else Color.White.copy(alpha = 0.08f), CircleShape)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (isEraserMode) primary else ext.cardElevated)
                 ) {
                     Icon(
                         imageVector = Icons.Default.AutoFixHigh,
-                        contentDescription = "Eraser Mode",
-                        tint = if (isEraserMode) Color.Black else Color.White,
+                        contentDescription = stringResource(id = R.string.eraser_size_label),
+                        tint = if (isEraserMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -2388,18 +2287,30 @@ fun CreativeDrawingCanvasSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = if (isEraserMode) "Eraser Size" else "Brush Thickness", fontSize = 11.sp, color = Color(0xFF8E94A8))
-                        Text(text = "${brushSize.toInt()} px", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B35))
+                        Text(
+                            text = stringResource(
+                                id = if (isEraserMode) R.string.eraser_size_label else R.string.brush_thickness_label
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(id = R.string.px_unit_fmt, brushSize.toInt()),
+                            style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                            color = primary
+                        )
                     }
                     Slider(
                         value = brushSize,
                         onValueChange = { brushSize = it },
                         valueRange = 2f..36f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFFFF6B35),
-                            activeTrackColor = Color(0xFFFF6B35)
+                            thumbColor = primary,
+                            activeTrackColor = primary,
+                            inactiveTrackColor = ext.cardElevated
                         )
                     )
                 }
@@ -2407,7 +2318,7 @@ fun CreativeDrawingCanvasSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Neon Palette Presets
+            // Palette Presets
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -2417,12 +2328,12 @@ fun CreativeDrawingCanvasSection(
                     val isSelected = !isEraserMode && currentColor == color
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(color)
                             .border(
-                                width = if (isSelected) 3.dp else 1.dp,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.2f),
+                                width = if (isSelected) 2.5.dp else 1.dp,
+                                color = if (isSelected) primary else ext.borderSubtle,
                                 shape = CircleShape
                             )
                             .clickable {
@@ -2477,13 +2388,25 @@ fun CreativeDrawingCanvasSection(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF6B35).copy(alpha = 0.5f)),
-                    shape = RoundedCornerShape(14.dp)
+                        .defaultMinSize(minHeight = 48.dp),
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Collections, contentDescription = null, tint = Color(0xFFFF6B35), modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = Icons.Default.Collections,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(id = R.string.save_to_collection), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6B35))
+                    Text(
+                        text = stringResource(id = R.string.save_to_collection),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 // Apply Drawing to Bubble
@@ -2530,16 +2453,26 @@ fun CreativeDrawingCanvasSection(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
+                        .defaultMinSize(minHeight = 48.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF6B35),
-                        contentColor = Color.Black
+                        containerColor = primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = Icons.Default.Brush,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(id = R.string.apply_drawing), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(id = R.string.apply_drawing),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -2572,17 +2505,15 @@ fun StudioTabContent(
     var showSavedMessage by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialStudioMode) {
-        if (initialStudioMode != 0) {
-            studioMode = initialStudioMode
-        }
+        studioMode = initialStudioMode
     }
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var customImageVersion by remember { mutableStateOf(0) }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -2596,13 +2527,13 @@ fun StudioTabContent(
 
     val innerTintPresetColors = listOf(
         0L to "Default",
-        0xFFFF6B35 to "Signal Orange",
-        0xFF00E5FF to "Neon Cyan",
-        0xFFFFD600 to "Neon Yellow",
-        0xFFFF2A85 to "Neon Pink",
-        0xFF00E676 to "Neon Green",
+        0xFF22D3EE to "Cyan",
+        0xFFFF6B35 to "Orange",
+        0xFFFACC15 to "Yellow",
+        0xFFFF3B8D to "Pink",
+        0xFF10E882 to "Green",
         0xFFFFFFFF to "White",
-        0xFFD500F9 to "Neon Purple"
+        0xFFD946EF to "Purple"
     )
 
     if (selectedImageUri != null) {
@@ -2664,66 +2595,70 @@ fun StudioTabContent(
     ) {
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Header Title
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = stringResource(id = R.string.floating_bubble_header),
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(id = R.string.tab_studio),
-                    color = inkLight,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        OrbitScreenHeader(
+            eyebrow = stringResource(id = R.string.floating_bubble_header),
+            title = stringResource(id = R.string.tab_studio),
+            eyebrowColor = primary
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
         // 4-Tab Mode Switcher Tabs
-        Row(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0D0E15))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .defaultMinSize(minHeight = 48.dp),
+            shape = RoundedCornerShape(OrbitRadii.control),
+            color = ext.cardElevated,
+            border = BorderStroke(1.dp, ext.borderSubtle)
         ) {
-            val tabs = listOf(
-                0 to stringResource(id = R.string.presets),
-                1 to stringResource(id = R.string.canvas),
-                2 to stringResource(id = R.string.tab_collection),
-                3 to stringResource(id = R.string.tab_shortcut_notif)
-            )
-            tabs.forEach { (modeIdx, title) ->
-                val isSelected = studioMode == modeIdx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (isSelected) signalOrange.copy(alpha = 0.2f) else Color.Transparent)
-                        .clickable { studioMode = modeIdx }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSelected) signalOrange else inkDim,
-                        maxLines = 1
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val tabs = listOf(
+                    0 to stringResource(id = R.string.presets),
+                    1 to stringResource(id = R.string.canvas),
+                    2 to stringResource(id = R.string.tab_collection),
+                    3 to stringResource(id = R.string.tab_shortcut_notif)
+                )
+                tabs.forEach { (modeIdx, title) ->
+                    val isSelected = studioMode == modeIdx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 40.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(
+                                    alpha = if (ext.isDark) 0.75f else 0.95f
+                                ) else Color.Transparent
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) primary.copy(alpha = 0.55f) else Color.Transparent,
+                                shape = RoundedCornerShape(9.dp)
+                            )
+                            .clickable { studioMode = modeIdx }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.sp
+                            ),
+                            color = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -2735,7 +2670,7 @@ fun StudioTabContent(
             StudioCollectionSection(
                 context = context,
                 repository = repository,
-                accentColor = signalOrange,
+                accentColor = primary,
                 isServiceRunning = isServiceRunning,
                 onNavigateToCanvas = { studioMode = 1 },
                 onNavigateToUpload = { imagePickerLauncher.launch("image/*") }
@@ -2749,20 +2684,11 @@ fun StudioTabContent(
                 isEmbedded = true
             )
         } else {
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Live Glassmorphic Bubble Stage Preview
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, signalOrange.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Live Bubble Stage Preview
+            OrbitSectionCard(
+                borderColor = primary.copy(alpha = 0.35f),
+                cornerRadius = OrbitRadii.cardLarge,
+                contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2771,166 +2697,169 @@ fun StudioTabContent(
                 ) {
                     Text(
                         text = stringResource(id = R.string.live_bubble_preview),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = signalOrange,
-                        letterSpacing = 1.sp
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = rtlSafeLetterSpacing(1.sp, layoutDirection)
+                        ),
+                        color = primary
                     )
                     Text(
-                        text = "${bubbleSize.toInt()}dp • ${(bubbleOpacity * 100).toInt()}%",
-                        fontSize = 11.sp,
-                        color = inkDim
+                        text = "${bubbleSize.toInt()} dp · ${(bubbleOpacity * 100).toInt()}%",
+                        style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(bubbleSize.dp.coerceIn(40.dp, 100.dp))
-                        .alpha(bubbleOpacity.coerceIn(0.1f, 1.0f)),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(OrbitRadii.cardMedium),
+                    color = SlateDarkBackground,
+                    border = BorderStroke(1.dp, ext.borderSubtle)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val minDim = min(size.width, size.height)
-                        val strokeWidthPx = borderStroke.dp.toPx()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(bubbleSize.dp.coerceIn(40.dp, 100.dp))
+                                .alpha(bubbleOpacity.coerceIn(0.1f, 1.0f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val minDim = min(size.width, size.height)
+                                val strokeWidthPx = borderStroke.dp.toPx()
 
-                        // Radial gradient glow inside
-                        if (glowIntensity > 0f) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(accentColor.copy(alpha = glowIntensity), Color.Transparent),
-                                    center = center,
-                                    radius = minDim / 2f
-                                ),
-                                radius = minDim / 2f,
-                                center = center
-                            )
-                        }
+                                // Radial gradient glow inside
+                                if (glowIntensity > 0f) {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(accentColor.copy(alpha = glowIntensity), Color.Transparent),
+                                            center = center,
+                                            radius = minDim / 2f
+                                        ),
+                                        radius = minDim / 2f,
+                                        center = center
+                                    )
+                                }
 
-                        // Outer border stroke fitting INSIDE bounds
-                        if (strokeWidthPx > 0f) {
-                            val radius = (minDim / 2f) - (strokeWidthPx / 2f)
-                            if (radius > 0f) {
-                                drawCircle(
-                                    color = accentColor,
-                                    radius = radius,
-                                    center = center,
-                                    style = Stroke(width = strokeWidthPx)
+                                // Outer border stroke fitting INSIDE bounds
+                                if (strokeWidthPx > 0f) {
+                                    val radius = (minDim / 2f) - (strokeWidthPx / 2f)
+                                    if (radius > 0f) {
+                                        drawCircle(
+                                            color = accentColor,
+                                            radius = radius,
+                                            center = center,
+                                            style = Stroke(width = strokeWidthPx)
+                                        )
+                                    }
+                                }
+                            }
+                            if (selectedSymbol == "custom" && customBitmap != null) {
+                                Image(
+                                    bitmap = customBitmap.asImageBitmap(),
+                                    contentDescription = "Custom Preview Icon",
+                                    modifier = Modifier
+                                        .fillMaxSize(0.72f)
+                                        .clip(CircleShape)
+                                        .graphicsLayer(alpha = (0.3f + (0.7f * glowIntensity)).coerceIn(0.3f, 1.0f))
+                                )
+                            } else {
+                                val innerFilter = if (innerTintColor != 0L) ColorFilter.tint(Color(innerTintColor)) else null
+                                Image(
+                                    painter = safePainterResource(id = ThemePreferences.getBubbleIconDrawableRes(selectedSymbol)),
+                                    contentDescription = "Preview Icon",
+                                    colorFilter = innerFilter,
+                                    modifier = Modifier
+                                        .fillMaxSize(0.65f)
+                                        .graphicsLayer(alpha = (0.3f + (0.7f * glowIntensity)).coerceIn(0.3f, 1.0f))
                                 )
                             }
                         }
                     }
-                    if (selectedSymbol == "custom" && customBitmap != null) {
-                        Image(
-                            bitmap = customBitmap.asImageBitmap(),
-                            contentDescription = "Custom Preview Icon",
-                            modifier = Modifier
-                                .fillMaxSize(0.72f)
-                                .clip(CircleShape)
-                                .graphicsLayer(alpha = (0.3f + (0.7f * glowIntensity)).coerceIn(0.3f, 1.0f))
-                        )
-                    } else {
-                        val innerFilter = if (innerTintColor != 0L) ColorFilter.tint(Color(innerTintColor)) else null
-                        Image(
-                            painter = safePainterResource(id = ThemePreferences.getBubbleIconDrawableRes(selectedSymbol)),
-                            contentDescription = "Preview Icon",
-                            colorFilter = innerFilter,
-                            modifier = Modifier
-                                .fillMaxSize(0.65f)
-                                .graphicsLayer(alpha = (0.3f + (0.7f * glowIntensity)).coerceIn(0.3f, 1.0f))
-                        )
-                    }
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        if (studioMode == 1) {
-            // Interactive Drawing Canvas Mode
-            CreativeDrawingCanvasSection(
-                context = context,
-                repository = repository,
-                accentColor = accentColor,
-                isServiceRunning = isServiceRunning,
-                onDrawingSaved = {
-                    selectedSymbol = "custom"
-                    customImageVersion++
-                }
-            )
-        } else {
-            // Presets & Upload Mode
-            // Upload Custom Image Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, signalOrange.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                    .clickable { imagePickerLauncher.launch("image/*") },
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            if (studioMode == 1) {
+                // Interactive Drawing Canvas Mode
+                CreativeDrawingCanvasSection(
+                    context = context,
+                    repository = repository,
+                    accentColor = primary,
+                    isServiceRunning = isServiceRunning,
+                    onDrawingSaved = {
+                        selectedSymbol = "custom"
+                        customImageVersion++
+                    }
+                )
+            } else {
+                // Presets & Upload Mode
+                // Upload Custom Image Card
+                OrbitSectionCard(
+                    modifier = Modifier.clickable { imagePickerLauncher.launch("image/*") },
+                    borderColor = primary.copy(alpha = 0.35f),
+                    cornerRadius = OrbitRadii.cardMedium,
+                    contentPadding = PaddingValues(14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(signalOrange.copy(alpha = 0.15f), CircleShape)
-                            .border(1.dp, signalOrange, CircleShape),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.control))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(1.dp, primary.copy(alpha = 0.5f), RoundedCornerShape(OrbitRadii.control)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddAPhoto,
+                                contentDescription = stringResource(id = R.string.upload_custom_image),
+                                tint = primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(id = R.string.upload_custom_image),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(id = R.string.upload_custom_image_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Icon(
-                            imageVector = Icons.Default.AddAPhoto,
-                            contentDescription = stringResource(id = R.string.upload_custom_image),
-                            tint = signalOrange,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(id = R.string.upload_custom_image),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = stringResource(id = R.string.upload_custom_image_desc),
-                            fontSize = 11.sp,
-                            color = inkDim
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = inkDim
-                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // Icon & Vector Symbol Selector
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                // Icon & Vector Symbol Selector
+                OrbitSectionCard(
+                    cornerRadius = OrbitRadii.cardMedium,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
                     Text(
                         text = stringResource(id = R.string.bubble_vector_symbol),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = signalOrange,
-                        letterSpacing = 1.sp
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = rtlSafeLetterSpacing(1.sp, layoutDirection)
+                        ),
+                        color = primary
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -2942,10 +2871,14 @@ fun StudioTabContent(
                             val isSelected = selectedSymbol == iconItem.id
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) signalOrange.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.dp, if (isSelected) signalOrange else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(OrbitRadii.control))
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated)
+                                    .border(
+                                        1.5.dp,
+                                        if (isSelected) primary else ext.borderSubtle,
+                                        RoundedCornerShape(OrbitRadii.control)
+                                    )
                                     .clickable { selectedSymbol = iconItem.id },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2961,10 +2894,14 @@ fun StudioTabContent(
                             val isSelected = selectedSymbol == "custom"
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) signalOrange.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.dp, if (isSelected) signalOrange else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(OrbitRadii.control))
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated)
+                                    .border(
+                                        1.5.dp,
+                                        if (isSelected) primary else ext.borderSubtle,
+                                        RoundedCornerShape(OrbitRadii.control)
+                                    )
                                     .clickable { selectedSymbol = "custom" },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -2981,7 +2918,7 @@ fun StudioTabContent(
                                     Icon(
                                         imageVector = Icons.Default.Image,
                                         contentDescription = "Custom Image",
-                                        tint = signalOrange,
+                                        tint = primary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -2999,10 +2936,14 @@ fun StudioTabContent(
                             val isSelected = selectedSymbol == iconItem.id
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) signalOrange.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.dp, if (isSelected) signalOrange else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(OrbitRadii.control))
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated)
+                                    .border(
+                                        1.5.dp,
+                                        if (isSelected) primary else ext.borderSubtle,
+                                        RoundedCornerShape(OrbitRadii.control)
+                                    )
                                     .clickable { selectedSymbol = iconItem.id },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -3015,19 +2956,14 @@ fun StudioTabContent(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // Inner Content Tint Customization
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                // Inner Content Tint Customization
+                OrbitSectionCard(
+                    cornerRadius = OrbitRadii.cardMedium,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3035,15 +2971,15 @@ fun StudioTabContent(
                     ) {
                         Text(
                             text = stringResource(id = R.string.inner_element_tint),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = signalOrange,
-                            letterSpacing = 1.sp
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = rtlSafeLetterSpacing(1.sp, layoutDirection)
+                            ),
+                            color = primary
                         )
                         Text(
                             text = if (innerTintColor == 0L) stringResource(id = R.string.default_label) else stringResource(id = R.string.custom_tint),
-                            fontSize = 10.sp,
-                            color = inkDim
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -3057,12 +2993,12 @@ fun StudioTabContent(
                             val isSelected = innerTintColor == colorVal
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(if (colorVal == 0L) Color.White.copy(alpha = 0.15f) else Color(colorVal))
+                                    .background(if (colorVal == 0L) ext.cardElevated else Color(colorVal))
                                     .border(
                                         width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) signalOrange else Color.White.copy(alpha = 0.15f),
+                                        color = if (isSelected) primary else ext.borderSubtle,
                                         shape = CircleShape
                                     )
                                     .clickable {
@@ -3078,7 +3014,11 @@ fun StudioTabContent(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (colorVal == 0L) {
-                                    Text(text = "D", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text(
+                                        text = "D",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 } else if (isSelected) {
                                     Box(
                                         modifier = Modifier
@@ -3090,112 +3030,152 @@ fun StudioTabContent(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // Compact Grid Control Sliders (2 Columns)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Size Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                    shape = RoundedCornerShape(16.dp)
+                // Compact Grid Control Sliders (2 Columns)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    OrbitSectionCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = OrbitRadii.cardMedium,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = stringResource(id = R.string.bubble_size), fontSize = 11.sp, color = inkDim)
-                            Text(text = "${bubbleSize.toInt()}dp", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = signalOrange)
+                            Text(
+                                text = stringResource(id = R.string.bubble_size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${bubbleSize.toInt()} dp",
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                color = primary
+                            )
                         }
                         Slider(
                             value = bubbleSize,
                             onValueChange = { bubbleSize = it },
                             valueRange = 40f..96f,
-                            colors = SliderDefaults.colors(thumbColor = signalOrange, activeTrackColor = signalOrange)
+                            colors = SliderDefaults.colors(
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
+                            )
                         )
                     }
-                }
 
-                // Opacity Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    OrbitSectionCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = OrbitRadii.cardMedium,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = stringResource(id = R.string.opacity), fontSize = 11.sp, color = inkDim)
-                            Text(text = "${(bubbleOpacity * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = signalOrange)
+                            Text(
+                                text = stringResource(id = R.string.opacity),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${(bubbleOpacity * 100).toInt()}%",
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                color = primary
+                            )
                         }
                         Slider(
                             value = bubbleOpacity,
                             onValueChange = { bubbleOpacity = it },
                             valueRange = 0.1f..1.0f,
-                            colors = SliderDefaults.colors(thumbColor = signalOrange, activeTrackColor = signalOrange)
+                            colors = SliderDefaults.colors(
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
+                            )
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Glow Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                    shape = RoundedCornerShape(16.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    OrbitSectionCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = OrbitRadii.cardMedium,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = stringResource(id = R.string.glow_intensity), fontSize = 11.sp, color = inkDim)
-                            Text(text = "${(glowIntensity * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = signalOrange)
+                            Text(
+                                text = stringResource(id = R.string.glow_intensity),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${(glowIntensity * 100).toInt()}%",
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                color = primary
+                            )
                         }
                         Slider(
                             value = glowIntensity,
                             onValueChange = { glowIntensity = it },
                             valueRange = 0.1f..1.0f,
-                            colors = SliderDefaults.colors(thumbColor = signalOrange, activeTrackColor = signalOrange)
+                            colors = SliderDefaults.colors(
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
+                            )
                         )
                     }
-                }
 
-                // Stroke Card
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    OrbitSectionCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = OrbitRadii.cardMedium,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = stringResource(id = R.string.border_stroke), fontSize = 11.sp, color = inkDim)
-                            Text(text = "${borderStroke.toInt()}dp", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = signalOrange)
+                            Text(
+                                text = stringResource(id = R.string.border_stroke),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${borderStroke.toInt()} dp",
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                color = primary
+                            )
                         }
                         Slider(
                             value = borderStroke,
@@ -3210,116 +3190,125 @@ fun StudioTabContent(
                                 }
                             },
                             valueRange = 0f..8f,
-                            colors = SliderDefaults.colors(thumbColor = signalOrange, activeTrackColor = signalOrange)
+                            colors = SliderDefaults.colors(
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
+                            )
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // Outer Theme Accent Palette Selector
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color(0x0CFFFFFF)),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                // Outer Theme Accent Palette Selector
+                OrbitSectionCard(
+                    cornerRadius = OrbitRadii.cardMedium,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
                     Text(
                         text = stringResource(id = R.string.theme_glow_palette),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = signalOrange,
-                        letterSpacing = 1.sp
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = rtlSafeLetterSpacing(1.sp, layoutDirection)
+                        ),
+                        color = primary
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ThemePreferences.themes.forEach { theme ->
-                            val isSelected = theme.id == activeTheme.id
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(Color(theme.colorValue), CircleShape)
-                                    .border(
-                                        width = if (isSelected) 3.dp else 0.dp,
-                                        color = if (isSelected) Color.White else Color.Transparent,
-                                        shape = CircleShape
-                                    )
-                                    .clickable {
-                                        ThemePreferences.setSelectedTheme(context, theme.id)
-                                        onThemeChanged(theme)
-                                        if (isServiceRunning) {
-                                            val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
-                                                action = FloatingLauncherService.ACTION_UPDATE_THEME
-                                            }
-                                            context.startService(serviceIntent)
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(id = R.string.studio_accent_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ThemePreferences.themes.chunked(6).forEach { rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                rowThemes.forEach { theme ->
+                                    val isSelected = theme.id == activeTheme.id
+                                    val adapted = resolveAccentTokens(theme.id, ext.isDark)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(adapted.primary)
+                                            .border(
+                                                width = if (isSelected) 3.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else ext.borderSubtle,
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                ThemePreferences.setSelectedTheme(context, theme.id)
+                                                onThemeChanged(theme)
+                                                if (isServiceRunning) {
+                                                    val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
+                                                        action = FloatingLauncherService.ACTION_UPDATE_THEME
+                                                    }
+                                                    context.startService(serviceIntent)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = adapted.onPrimary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-            // Save Configurations Action Button
-            Button(
-                onClick = {
-                    ThemePreferences.setBubbleSymbol(context, selectedSymbol)
-                    ThemePreferences.setBubbleSize(context, bubbleSize.toInt())
-                    ThemePreferences.setGlowIntensity(context, glowIntensity)
-                    ThemePreferences.setBubbleOpacity(context, bubbleOpacity)
-                    ThemePreferences.setBorderStrokeDp(context, borderStroke.toInt())
-                    ThemePreferences.setInnerTintColor(context, innerTintColor)
-                    showSavedMessage = true
-                    Toast.makeText(context, context.getString(R.string.studio_config_saved), Toast.LENGTH_SHORT).show()
-                    if (isServiceRunning) {
-                        val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
-                            action = FloatingLauncherService.ACTION_UPDATE_THEME
+                // Save Configurations Action Button
+                Button(
+                    onClick = {
+                        ThemePreferences.setBubbleSymbol(context, selectedSymbol)
+                        ThemePreferences.setBubbleSize(context, bubbleSize.toInt())
+                        ThemePreferences.setGlowIntensity(context, glowIntensity)
+                        ThemePreferences.setBubbleOpacity(context, bubbleOpacity)
+                        ThemePreferences.setBorderStrokeDp(context, borderStroke.toInt())
+                        ThemePreferences.setInnerTintColor(context, innerTintColor)
+                        showSavedMessage = true
+                        Toast.makeText(context, context.getString(R.string.studio_config_saved), Toast.LENGTH_SHORT).show()
+                        if (isServiceRunning) {
+                            val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
+                                action = FloatingLauncherService.ACTION_UPDATE_THEME
+                            }
+                            context.startService(serviceIntent)
                         }
-                        context.startService(serviceIntent)
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = signalOrange,
-                    contentColor = Color.Black
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Save,
-                    contentDescription = "Save",
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.save_studio_config),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(OrbitRadii.control)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Save,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(id = R.string.save_studio_config),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
-    }
 
         Spacer(modifier = Modifier.height(28.dp))
     }
@@ -3331,9 +3320,8 @@ fun ToolsTabContent(
     accentColor: Color
 ) {
     val scrollState = rememberScrollState()
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
 
     var refreshCounter by remember { mutableStateOf(0) }
 
@@ -3355,37 +3343,17 @@ fun ToolsTabContent(
     ) {
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = stringResource(id = R.string.tools_track_header),
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(id = R.string.tab_tools),
-                    color = inkLight,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        OrbitScreenHeader(
+            eyebrow = stringResource(id = R.string.tools_track_header),
+            title = stringResource(id = R.string.tab_tools),
+            eyebrowColor = primary
+        )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Glassmorphic List Container
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
+        OrbitSectionCard(
+            cornerRadius = OrbitRadii.cardLarge,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
         ) {
             @Suppress("UNUSED_VARIABLE")
             val trigger = refreshCounter
@@ -3398,21 +3366,24 @@ fun ToolsTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                        .defaultMinSize(minHeight = 64.dp)
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (isEnabled) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(
+                                if (isEnabled) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = title,
-                            tint = if (isEnabled) signalOrange else inkDim,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (isEnabled) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -3421,49 +3392,25 @@ fun ToolsTabContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            color = Color.White,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = subtitle,
-                            color = inkDim,
-                            fontSize = 11.5.sp
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
                     if (isPermanent) {
-                        // The option to disable OCR and App Launcher is deleted.
-                        // Instead, display locked "Always Active" badge.
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(signalOrange.copy(alpha = 0.14f))
-                                .border(1.dp, signalOrange.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = signalOrange,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.tool_always_active),
-                                    color = signalOrange,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-                        }
+                        OrbitStatusPill(
+                            text = stringResource(id = R.string.tool_always_active),
+                            color = primary,
+                            icon = Icons.Default.Lock
+                        )
                     } else {
                         Switch(
                             checked = isEnabled,
@@ -3472,17 +3419,18 @@ fun ToolsTabContent(
                                 refreshCounter++
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = signalOrange,
-                                uncheckedThumbColor = inkDim,
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = primary,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = ext.cardElevated,
+                                uncheckedBorderColor = ext.borderSubtle
                             )
                         )
                     }
                 }
 
                 if (index < tools.size - 1) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+                    HorizontalDivider(color = ext.borderSubtle)
                 }
             }
         }
@@ -3492,9 +3440,29 @@ fun ToolsTabContent(
 }
 
 @Composable
+private fun SetupSectionTitle(text: String) {
+    val layoutDirection = LocalLayoutDirection.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            letterSpacing = rtlSafeLetterSpacing(0.9.sp, layoutDirection)
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
 fun SettingsTabContent(
     context: Context,
     accentColor: Color,
+    activeTheme: NeonTheme = ThemePreferences.getSelectedTheme(context),
+    onThemeChanged: (NeonTheme) -> Unit = {},
+    isServiceRunning: Boolean = false,
+    appearanceMode: String = ThemePreferences.APPEARANCE_SYSTEM,
+    onAppearanceModeChanged: (String) -> Unit = {},
     currentUsername: String = ThemePreferences.getUsername(context).ifBlank { "User" },
     onUsernameChanged: (String) -> Unit = {},
     currentLanguage: String,
@@ -3510,10 +3478,8 @@ fun SettingsTabContent(
     onRestartLiveTour: (() -> Unit)? = null
 ) {
     val scrollState = rememberScrollState()
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
-    val isServiceRunning by FloatingLauncherService.isServiceRunning.collectAsState()
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
 
     var showChangeUsernameDialog by remember { mutableStateOf(false) }
     var selectedEngine by remember { mutableStateOf(SearchEnginePreferences.getSelectedEngine(context)) }
@@ -3554,111 +3520,393 @@ fun SettingsTabContent(
     ) {
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        OrbitScreenHeader(
+            eyebrow = stringResource(id = R.string.setup_eyebrow),
+            title = stringResource(id = R.string.setup_title),
+            eyebrowColor = primary
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Section 1: Appearance & Identity
+        SetupSectionTitle(stringResource(id = R.string.setup_section_appearance))
+        OrbitSectionCard(
+            cornerRadius = OrbitRadii.cardMedium,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            Column {
-                Text(
-                    text = "TRACK 03 · OUTER",
-                    color = signalOrange,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Setup",
-                    color = inkLight,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            // Theme Appearance Toggle (System / Light / Dark)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(id = R.string.appearance_mode_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(id = R.string.appearance_mode_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ThemePreferences.APPEARANCE_SYSTEM to stringResource(id = R.string.appearance_system),
+                        ThemePreferences.APPEARANCE_LIGHT to stringResource(id = R.string.appearance_light),
+                        ThemePreferences.APPEARANCE_DARK to stringResource(id = R.string.appearance_dark)
+                    ).forEach { (mode, label) ->
+                        val isSelected = appearanceMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) primary else ext.borderSubtle,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    ThemePreferences.setAppearanceMode(context, mode)
+                                    onAppearanceModeChanged(mode)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+            HorizontalDivider(color = ext.borderSubtle)
 
-        // Options List (Clean list items with dividers)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-        ) {
-            // 0. Change Username Card
+            // App Color Sets Picker (12 full-app color palettes)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(id = R.string.color_palette_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(id = R.string.color_palette_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("settings_color_palette_grid")
+                ) {
+                    ThemePreferences.themes.chunked(4).forEach { rowThemes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                val isSelected = theme.id == activeTheme.id
+                                val adapted = resolveAccentTokens(theme.id, ext.isDark)
+                                val adaptedExt = resolveOrbitExtendedColors(theme.id, ext.isDark)
+                                val themeLabelRes = when (theme.id) {
+                                    "cyan" -> R.string.theme_name_cyan
+                                    "blue" -> R.string.theme_name_blue
+                                    "teal" -> R.string.theme_name_teal
+                                    "green" -> R.string.theme_name_green
+                                    "lime" -> R.string.theme_name_lime
+                                    "yellow" -> R.string.theme_name_yellow
+                                    "orange" -> R.string.theme_name_orange
+                                    "coral" -> R.string.theme_name_coral
+                                    "pink" -> R.string.theme_name_pink
+                                    "purple" -> R.string.theme_name_purple
+                                    "indigo" -> R.string.theme_name_indigo
+                                    "slate" -> R.string.theme_name_slate
+                                    else -> R.string.theme_name_cyan
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 64.dp)
+                                        .clip(RoundedCornerShape(OrbitRadii.control))
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated
+                                        )
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) primary else ext.borderSubtle,
+                                            shape = RoundedCornerShape(OrbitRadii.control)
+                                        )
+                                        .clickable {
+                                            ThemePreferences.setSelectedTheme(context, theme.id)
+                                            onThemeChanged(theme)
+                                            if (isServiceRunning) {
+                                                val serviceIntent = Intent(context, FloatingLauncherService::class.java).apply {
+                                                    action = FloatingLauncherService.ACTION_UPDATE_THEME
+                                                }
+                                                context.startService(serviceIntent)
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                                        .testTag("settings_theme_chip_${theme.id}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(adaptedExt.canvas)
+                                            .border(2.dp, adapted.primary, CircleShape)
+                                            .padding(4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(adapted.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = adapted.onPrimary,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Text(
+                                        text = stringResource(id = themeLabelRes),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            letterSpacing = 0.sp
+                                        ),
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = ext.borderSubtle)
+
+            // Language Selector Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(ext.cardElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(id = R.string.select_language),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(id = R.string.select_language_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("en" to "EN", "ar" to "AR", "fa" to "FA").forEach { (code, label) ->
+                        val isSelected = currentLanguage == code
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 36.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.badge))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) primary else ext.borderSubtle,
+                                    RoundedCornerShape(OrbitRadii.badge)
+                                )
+                                .clickable { onLanguageChanged(code) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = ext.borderSubtle)
+
+            // Change Username Row
             SetupOptionRow(
                 title = stringResource(id = R.string.change_username),
                 subtitle = stringResource(id = R.string.current_username_prefix, currentUsername),
                 icon = Icons.Default.Edit,
-                iconColor = signalOrange,
-                iconBgColor = signalOrange.copy(alpha = 0.15f),
+                iconColor = primary,
+                iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                 onClick = { showChangeUsernameDialog = true },
                 trailingContent = {
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = inkDim,
-                        modifier = Modifier.size(18.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
-
             if (onRestartLiveTour != null) {
-                // Interactive App Tour Replay Option
+                HorizontalDivider(color = ext.borderSubtle)
+
                 SetupOptionRow(
                     title = stringResource(id = R.string.live_tour_replay_setting),
                     subtitle = stringResource(id = R.string.live_tour_replay_setting_desc),
                     icon = Icons.Default.Explore,
-                    iconColor = signalOrange,
-                    iconBgColor = signalOrange.copy(alpha = 0.15f),
+                    iconColor = primary,
+                    iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                     onClick = onRestartLiveTour,
                     trailingContent = {
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = inkDim,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 )
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
             }
+        }
 
-            // Display over other apps permission
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Section 2: Permissions & Auto-Start
+        SetupSectionTitle(stringResource(id = R.string.setup_section_permissions))
+        OrbitSectionCard(
+            cornerRadius = OrbitRadii.cardMedium,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) {
             SetupOptionRow(
                 title = stringResource(id = R.string.display_over_apps),
-                subtitle = if (isOverlayGranted) stringResource(id = R.string.display_over_apps_desc) else stringResource(id = R.string.display_over_apps_desc),
+                subtitle = stringResource(id = R.string.display_over_apps_desc),
                 icon = Icons.Default.Layers,
-                iconColor = if (isOverlayGranted) signalOrange else inkDim,
-                iconBgColor = if (isOverlayGranted) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
+                iconColor = if (isOverlayGranted) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                iconBgColor = if (isOverlayGranted) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated,
                 onClick = { if (!isOverlayGranted) onRequestOverlay() },
                 trailingContent = {
                     Switch(
                         checked = isOverlayGranted,
                         onCheckedChange = { onRequestOverlay() },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = signalOrange,
-                            uncheckedThumbColor = inkDim,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = ext.cardElevated,
+                            uncheckedBorderColor = ext.borderSubtle
                         )
                     )
                 }
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+            HorizontalDivider(color = ext.borderSubtle)
 
-            // Usage stats permission
             SetupOptionRow(
                 title = stringResource(id = R.string.usage_stats),
-                subtitle = if (isUsageGranted) stringResource(id = R.string.usage_stats_desc) else if (isUsageSkipped) stringResource(id = R.string.permission_skipped) else stringResource(id = R.string.usage_stats_desc),
+                subtitle = if (isUsageGranted) stringResource(id = R.string.usage_stats_desc)
+                else if (isUsageSkipped) stringResource(id = R.string.permission_skipped)
+                else stringResource(id = R.string.usage_stats_desc),
                 icon = Icons.Default.Analytics,
-                iconColor = if (isUsageGranted) signalOrange else inkDim,
-                iconBgColor = if (isUsageGranted) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
+                iconColor = if (isUsageGranted) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                iconBgColor = if (isUsageGranted) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated,
                 onClick = { if (!isUsageGranted) onRequestUsage() },
                 trailingContent = {
                     Row(
@@ -3667,16 +3915,13 @@ fun SettingsTabContent(
                     ) {
                         if (!isUsageGranted) {
                             TextButton(
-                                onClick = {
-                                    onSkipUsage(!isUsageSkipped)
-                                },
+                                onClick = { onSkipUsage(!isUsageSkipped) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = if (isUsageSkipped) stringResource(id = R.string.permission_skipped) else stringResource(id = R.string.permission_skip),
-                                    color = if (isUsageSkipped) Color(0xFF8E94A8) else signalOrange,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = if (isUsageSkipped) MaterialTheme.colorScheme.onSurfaceVariant else primary,
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             }
                         }
@@ -3690,182 +3935,56 @@ fun SettingsTabContent(
                                 }
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = signalOrange,
-                                uncheckedThumbColor = inkDim,
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = primary,
+                                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                uncheckedTrackColor = ext.cardElevated,
+                                uncheckedBorderColor = ext.borderSubtle
                             )
                         )
                     }
                 }
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+            HorizontalDivider(color = ext.borderSubtle)
 
-            // Foreground notifications permission
             SetupOptionRow(
                 title = stringResource(id = R.string.foreground_notifications),
-                subtitle = if (isNotificationGranted) stringResource(id = R.string.foreground_notifications_desc) else stringResource(id = R.string.foreground_notifications_desc),
+                subtitle = stringResource(id = R.string.foreground_notifications_desc),
                 icon = Icons.Default.Notifications,
-                iconColor = if (isNotificationGranted) signalOrange else inkDim,
-                iconBgColor = if (isNotificationGranted) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
+                iconColor = if (isNotificationGranted) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                iconBgColor = if (isNotificationGranted) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated,
                 onClick = { if (!isNotificationGranted) onRequestNotification() },
                 trailingContent = {
                     Switch(
                         checked = isNotificationGranted,
                         onCheckedChange = { onRequestNotification() },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = signalOrange,
-                            uncheckedThumbColor = inkDim,
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = ext.cardElevated,
+                            uncheckedBorderColor = ext.borderSubtle
                         )
                     )
                 }
             )
+        }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            // Unrestricted battery for reliable boot auto-start
-            val powerManager = remember(context) {
-                context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            }
-            var isIgnoringBatteryOpt by remember {
-                mutableStateOf(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-                    } else true
-                )
-            }
-            val settingsLifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(settingsLifecycleOwner, powerManager) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        isIgnoringBatteryOpt =
-                            powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
-                    }
-                }
-                settingsLifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val openBatterySettings: () -> Unit = {
-                    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        context.startActivity(intent)
-                    } catch (_: Exception) {
-                        val detailsIntent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:${context.packageName}")
-                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                        runCatching { context.startActivity(detailsIntent) }
-                    }
-                }
-
-                SetupOptionRow(
-                    title = stringResource(id = R.string.battery_autostart_title),
-                    subtitle = stringResource(
-                        id = if (isIgnoringBatteryOpt) R.string.battery_autostart_desc_ok
-                        else R.string.battery_autostart_desc_restricted
-                    ),
-                    icon = Icons.Default.BatteryChargingFull,
-                    iconColor = if (isIgnoringBatteryOpt) signalOrange else inkDim,
-                    iconBgColor = if (isIgnoringBatteryOpt) signalOrange.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
-                    onClick = openBatterySettings,
-                    trailingContent = {
-                        Switch(
-                            checked = isIgnoringBatteryOpt,
-                            onCheckedChange = { openBatterySettings() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = signalOrange,
-                                uncheckedThumbColor = inkDim,
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
-                            )
-                        )
-                    }
-                )
-
-                HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
-            }
-
-            // Language Selector Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color.White.copy(alpha = 0.05f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = null,
-                        tint = inkDim,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(13.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(id = R.string.select_language),
-                        color = Color.White,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(id = R.string.select_language_desc),
-                        color = Color(0xFF5A6178),
-                        fontSize = 11.5.sp
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf("en" to "EN", "ar" to "AR", "fa" to "FA").forEach { (code, label) ->
-                        val isSelected = currentLanguage == code
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) signalOrange.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.03f))
-                                .border(
-                                    1.dp,
-                                    if (isSelected) signalOrange else Color.White.copy(alpha = 0.08f),
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .clickable { onLanguageChanged(code) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (isSelected) signalOrange else Color(0xFF8E94A8),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
-
-            // Search Engine Selector Row
+        // Section 3: Bubble & Browser
+        SetupSectionTitle(stringResource(id = R.string.setup_section_bubble_browser))
+        OrbitSectionCard(
+            cornerRadius = OrbitRadii.cardMedium,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) {
             SetupOptionRow(
                 title = stringResource(id = R.string.search_engine_title),
                 subtitle = selectedEngine.name,
                 icon = Icons.Default.Search,
-                iconColor = signalOrange,
-                iconBgColor = signalOrange.copy(alpha = 0.15f),
+                iconColor = primary,
+                iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                 onClick = { showSearchEngineDialog = true },
                 trailingContent = {
                     Row(
@@ -3874,33 +3993,31 @@ fun SettingsTabContent(
                     ) {
                         Text(
                             text = selectedEngine.name,
-                            color = signalOrange,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primary
                         )
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = inkDim,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+            HorizontalDivider(color = ext.borderSubtle)
 
-            // Bubble Size adjustment
             var currentBubbleSize by remember { mutableStateOf(ThemePreferences.getBubbleSize(context).toFloat()) }
 
             SetupOptionRow(
                 title = stringResource(id = R.string.bubble_size_title),
                 subtitle = stringResource(id = R.string.bubble_size_dp, currentBubbleSize.toInt()),
                 icon = Icons.Default.RadioButtonUnchecked,
-                iconColor = signalOrange,
-                iconBgColor = signalOrange.copy(alpha = 0.15f),
+                iconColor = primary,
+                iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                 trailingContent = {
-                    Box(modifier = Modifier.width(110.dp)) {
+                    Box(modifier = Modifier.width(116.dp)) {
                         Slider(
                             value = currentBubbleSize,
                             onValueChange = { newSize ->
@@ -3913,18 +4030,69 @@ fun SettingsTabContent(
                             },
                             valueRange = 40f..90f,
                             colors = SliderDefaults.colors(
-                                thumbColor = signalOrange,
-                                activeTrackColor = signalOrange,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+                                thumbColor = primary,
+                                activeTrackColor = primary,
+                                inactiveTrackColor = ext.cardElevated
                             )
                         )
                     }
                 }
             )
+        }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            // Cache & Storage Management
+        // Section 4: Network & Storage
+        SetupSectionTitle(stringResource(id = R.string.setup_section_network_storage))
+        OrbitSectionCard(
+            cornerRadius = OrbitRadii.cardMedium,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            var showSettingsWifiDialog by remember { mutableStateOf(false) }
+
+            if (showSettingsWifiDialog) {
+                WifiMonitorSettingsDialog(
+                    context = context,
+                    onDismiss = { showSettingsWifiDialog = false }
+                )
+            }
+
+            val currentLimitMb = remember(showSettingsWifiDialog) { WifiMonitorPreferences.getDailyLimitMb(context) }
+            val currentDisplayMode = remember(showSettingsWifiDialog) { WifiMonitorPreferences.getDisplayMode(context) }
+            val displayModeLabel = when (currentDisplayMode) {
+                WifiMonitorPreferences.DISPLAY_SPEED_ONLY -> stringResource(id = R.string.display_mode_speed)
+                WifiMonitorPreferences.DISPLAY_USAGE_ONLY -> stringResource(id = R.string.display_mode_usage)
+                else -> stringResource(id = R.string.display_mode_all)
+            }
+            val wifiSummarySubtitle = if (currentLimitMb > 0f) {
+                stringResource(id = R.string.wifi_config_summary_limit_fmt, currentLimitMb.toInt(), displayModeLabel)
+            } else {
+                stringResource(
+                    id = R.string.wifi_config_summary_none_fmt,
+                    stringResource(id = R.string.daily_limit_none),
+                    displayModeLabel
+                )
+            }
+
+            SetupOptionRow(
+                title = stringResource(id = R.string.wifi_monitor_title),
+                subtitle = wifiSummarySubtitle,
+                icon = Icons.Default.Wifi,
+                iconColor = ext.telemetryCyan,
+                iconBgColor = ext.telemetryCyan.copy(alpha = 0.14f),
+                onClick = { showSettingsWifiDialog = true },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+
+            HorizontalDivider(color = ext.borderSubtle)
+
             val cacheSizeFormatted by CacheManager.cacheSizeFormattedFlow.collectAsState()
             var isClearingCache by remember { mutableStateOf(false) }
 
@@ -3936,17 +4104,18 @@ fun SettingsTabContent(
                 title = stringResource(id = R.string.cache_management_title),
                 subtitle = stringResource(id = R.string.cache_management_subtitle, cacheSizeFormatted),
                 icon = Icons.Default.CleaningServices,
-                iconColor = signalOrange,
-                iconBgColor = signalOrange.copy(alpha = 0.15f),
+                iconColor = primary,
+                iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                 trailingContent = {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(signalOrange.copy(alpha = if (isClearingCache) 0.1f else 0.2f))
+                            .defaultMinSize(minHeight = 38.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isClearingCache) 0.4f else 0.9f))
                             .border(
                                 1.dp,
-                                signalOrange.copy(alpha = if (isClearingCache) 0.3f else 0.8f),
-                                RoundedCornerShape(8.dp)
+                                primary.copy(alpha = if (isClearingCache) 0.3f else 0.7f),
+                                RoundedCornerShape(OrbitRadii.badge)
                             )
                             .clickable(enabled = !isClearingCache) {
                                 isClearingCache = true
@@ -3970,55 +4139,17 @@ fun SettingsTabContent(
                         if (isClearingCache) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
-                                color = signalOrange,
+                                color = primary,
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Text(
                                 text = stringResource(id = R.string.clear_cache_button),
-                                color = signalOrange,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelMedium,
+                                color = primary
                             )
                         }
                     }
-                }
-            )
-
-            HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
-
-            // Wi-Fi & Network Monitor Configuration
-            var showSettingsWifiDialog by remember { mutableStateOf(false) }
-
-            if (showSettingsWifiDialog) {
-                WifiMonitorSettingsDialog(
-                    context = context,
-                    onDismiss = { showSettingsWifiDialog = false }
-                )
-            }
-
-            val currentLimitMb = remember(showSettingsWifiDialog) { WifiMonitorPreferences.getDailyLimitMb(context) }
-            val currentDisplayMode = remember(showSettingsWifiDialog) { WifiMonitorPreferences.getDisplayMode(context) }
-            val displayModeLabel = when (currentDisplayMode) {
-                WifiMonitorPreferences.DISPLAY_SPEED_ONLY -> stringResource(id = R.string.display_mode_speed)
-                WifiMonitorPreferences.DISPLAY_USAGE_ONLY -> stringResource(id = R.string.display_mode_usage)
-                else -> stringResource(id = R.string.display_mode_all)
-            }
-
-            SetupOptionRow(
-                title = stringResource(id = R.string.wifi_monitor_title),
-                subtitle = if (currentLimitMb > 0f) "${currentLimitMb.toInt()} MB Limit · $displayModeLabel" else "${stringResource(id = R.string.daily_limit_none)} · $displayModeLabel",
-                icon = Icons.Default.Wifi,
-                iconColor = Color(0xFF00F0FF),
-                iconBgColor = Color(0xFF00F0FF).copy(alpha = 0.15f),
-                onClick = { showSettingsWifiDialog = true },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = inkDim,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             )
         }
@@ -4032,23 +4163,24 @@ fun SetupOptionRow(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconColor: Color = Color(0xFF8E94A8),
-    iconBgColor: Color = Color.White.copy(alpha = 0.05f),
-    titleColor: Color = Color.White,
+    iconColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconBgColor: Color = OrbitTheme.colors.cardElevated,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(OrbitRadii.control))
                 .background(iconBgColor),
             contentAlignment = Alignment.Center
         ) {
@@ -4056,22 +4188,21 @@ fun SetupOptionRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
-        Spacer(modifier = Modifier.width(13.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = titleColor,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleSmall,
+                color = titleColor
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = Color(0xFF5A6178),
-                fontSize = 11.5.sp
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (trailingContent != null) {
@@ -4089,174 +4220,153 @@ fun OnboardingScreen(
     accentColor: Color
 ) {
     val context = LocalContext.current
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepDark)
+            .background(MaterialTheme.colorScheme.background)
             .padding(24.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Top Language Selector row
         Text(
             text = stringResource(id = R.string.select_language),
-            color = TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 32.dp),
+                .padding(bottom = 28.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(
-                Triple("en", "English 🇺🇸", "ltr"),
-                Triple("ar", "العربية 🇸🇦", "rtl"),
-                Triple("fa", "فارسی 🇮🇷", "rtl")
+                Triple("en", "English", "ltr"),
+                Triple("ar", "العربية", "rtl"),
+                Triple("fa", "فارسی", "rtl")
             ).forEach { (code, name, _) ->
                 val isSelected = currentLanguage == code
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) accentColor else CardDark)
-                        .border(1.dp, if (isSelected) Color.White else Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-                        .clickable {
-                            onLanguageChanged(code)
-                        }
+                        .defaultMinSize(minHeight = 42.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(if (isSelected) primary else MaterialTheme.colorScheme.surface)
+                        .border(1.dp, if (isSelected) primary else ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
+                        .clickable { onLanguageChanged(code) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = name,
-                        color = if (isSelected) Color.Black else Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
         }
 
-        // Animated circular Logo
         Box(
             modifier = Modifier
-                .size(110.dp)
+                .size(104.dp)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(accentColor.copy(alpha = 0.4f), Color.Transparent)
+                        colors = listOf(primary.copy(alpha = 0.28f), Color.Transparent)
                     ),
                     shape = CircleShape
                 )
-                .border(2.dp, accentColor, CircleShape),
+                .border(2.dp, primary, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 painter = safePainterResource(id = R.drawable.ic_orbit_neon),
                 contentDescription = "Logo",
                 modifier = Modifier
-                    .size(96.dp)
+                    .size(88.dp)
                     .clip(CircleShape)
             )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Onboarding Title
         Text(
             text = stringResource(id = R.string.onboarding_title),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Funny Tagline
         Text(
             text = stringResource(id = R.string.onboarding_funny_tagline),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = accentColor,
+            style = MaterialTheme.typography.titleMedium,
+            color = primary,
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .background(accentColor.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(OrbitRadii.badge))
+                .background(MaterialTheme.colorScheme.primaryContainer)
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Description
         Text(
             text = stringResource(id = R.string.onboarding_simple_desc),
-            fontSize = 14.sp,
-            color = TextSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Safety/Privacy Note Card
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, Color(0x3300E676), RoundedCornerShape(14.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color(0x0C00E676)),
-            shape = RoundedCornerShape(14.dp)
+        OrbitSectionCard(
+            containerColor = ext.statusSuccess.copy(alpha = 0.08f),
+            borderColor = ext.statusSuccess.copy(alpha = 0.35f),
+            cornerRadius = OrbitRadii.cardMedium,
+            contentPadding = PaddingValues(16.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Safe",
-                    tint = GreenSuccess,
+                    tint = ext.statusSuccess,
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = stringResource(id = R.string.onboarding_privacy_note),
-                    color = Color(0xFFD0FFD0),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(32.dp))
 
-        // Buttons: Get Started
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Button(
+            onClick = {
+                ThemePreferences.setFirstRun(context, false)
+                onDismiss()
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            shape = RoundedCornerShape(OrbitRadii.control),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
         ) {
-            // Get Started Button
-            Button(
-                onClick = {
-                    ThemePreferences.setFirstRun(context, false)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.onboarding_get_started),
-                    color = Color.Black,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            Text(
+                text = stringResource(id = R.string.onboarding_get_started),
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }
@@ -4267,130 +4377,139 @@ fun UsernameOnboardingScreen(
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
     var usernameText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    val signalOrange = Color(0xFFFF6B35)
-    val inputDarkBg = Color(0xFF0D0E15)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepDark)
-            .padding(28.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Dark glassmorphic card container with Signal Orange accent outline
-        Box(
-            modifier = Modifier
-                .size(96.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(inputDarkBg)
-                .border(1.5.dp, signalOrange, RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = Icons.Default.AccountCircle,
-                contentDescription = "User Profile",
-                tint = signalOrange,
-                modifier = Modifier.size(52.dp)
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(OrbitRadii.cardLarge))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.5.dp, primary.copy(alpha = 0.7f), RoundedCornerShape(OrbitRadii.cardLarge)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = "User Profile",
+                    tint = primary,
+                    modifier = Modifier.size(46.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Text(
+                text = stringResource(id = R.string.welcome_to_orbit),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = rtlSafeLetterSpacing(1.4.sp, layoutDirection)
+                ),
+                color = primary
             )
-        }
 
-        Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = stringResource(id = R.string.welcome_to_orbit),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = signalOrange,
-            letterSpacing = 2.sp
-        )
+            Text(
+                text = stringResource(id = R.string.choose_username),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center
+            )
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = stringResource(id = R.string.choose_username),
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = stringResource(id = R.string.username_hint),
-            fontSize = 13.sp,
-            color = TextSecondary,
-            textAlign = TextAlign.Center,
-            lineHeight = 18.sp
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        OutlinedTextField(
-            value = usernameText,
-            onValueChange = {
-                usernameText = it
-                if (errorMessage != null && it.trim().isNotEmpty()) {
-                    errorMessage = null
-                }
-            },
-            label = { Text(stringResource(id = R.string.username_label), color = TextSecondary) },
-            placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex", color = TextSecondary.copy(alpha = 0.5f)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            isError = errorMessage != null,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = inputDarkBg,
-                unfocusedContainerColor = inputDarkBg,
-                focusedBorderColor = signalOrange,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                cursorColor = signalOrange,
-                focusedLabelColor = signalOrange
-            ),
-            shape = RoundedCornerShape(14.dp)
-        )
-
-        if (errorMessage != null) {
             Spacer(modifier = Modifier.height(8.dp))
+
             Text(
-                text = errorMessage!!,
-                color = Color(0xFFFF5252),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                text = stringResource(id = R.string.username_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
-        }
 
-        Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-        val invalidUsernameError = stringResource(id = R.string.enter_valid_username)
-        Button(
-            onClick = {
-                val trimmed = usernameText.trim()
-                if (trimmed.isEmpty()) {
-                    errorMessage = invalidUsernameError
-                } else {
-                    ThemePreferences.setUsername(context, trimmed)
-                    onFinished()
+            OrbitSectionCard(
+                cornerRadius = OrbitRadii.cardLarge,
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                OutlinedTextField(
+                    value = usernameText,
+                    onValueChange = {
+                        usernameText = it
+                        if (errorMessage != null && it.trim().isNotEmpty()) {
+                            errorMessage = null
+                        }
+                    },
+                    label = { Text(stringResource(id = R.string.username_label)) },
+                    placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = errorMessage != null,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = ext.cardElevated,
+                        unfocusedContainerColor = ext.cardElevated,
+                        focusedBorderColor = primary,
+                        unfocusedBorderColor = ext.borderSubtle,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = primary,
+                        focusedLabelColor = primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    shape = RoundedCornerShape(OrbitRadii.control)
+                )
+
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text(
-                text = stringResource(id = R.string.continue_btn),
-                color = Color.Black,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
-            )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            val invalidUsernameError = stringResource(id = R.string.enter_valid_username)
+            Button(
+                onClick = {
+                    val trimmed = usernameText.trim()
+                    if (trimmed.isEmpty()) {
+                        errorMessage = invalidUsernameError
+                    } else {
+                        ThemePreferences.setUsername(context, trimmed)
+                        onFinished()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                shape = RoundedCornerShape(OrbitRadii.control),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
+            ) {
+                Text(
+                    text = stringResource(id = R.string.continue_btn),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
@@ -4436,23 +4555,24 @@ fun ChangeUsernameDialog(
 ) {
     var usernameText by remember { mutableStateOf(currentUsername) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    val signalOrange = Color(0xFFFF6B35)
-    val inputDarkBg = Color(0xFF0D0E15)
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF0D0E15))
-                .border(1.dp, signalOrange.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                .padding(22.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.92f),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = BorderStroke(1.dp, ext.borderSubtle),
+            tonalElevation = if (ext.isDark) 0.dp else 4.dp
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.Start
             ) {
                 Row(
@@ -4462,14 +4582,14 @@ fun ChangeUsernameDialog(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(signalOrange.copy(alpha = 0.15f)),
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit Username",
-                            tint = signalOrange,
+                            tint = primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -4477,15 +4597,14 @@ fun ChangeUsernameDialog(
                     Column {
                         Text(
                             text = stringResource(id = R.string.change_username),
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(id = R.string.utf8_support_hint),
-                            color = Color(0xFF8E94A8),
-                            fontSize = 11.5.sp
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -4500,31 +4619,31 @@ fun ChangeUsernameDialog(
                             errorMessage = null
                         }
                     },
-                    label = { Text(stringResource(id = R.string.username_label), color = Color(0xFF8E94A8)) },
-                    placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex", color = Color(0xFF5A6178)) },
+                    label = { Text(stringResource(id = R.string.username_label)) },
+                    placeholder = { Text("e.g. 𝑽𝑬𝑵𝑶𝑴, ♡, Alex") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     isError = errorMessage != null,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = inputDarkBg,
-                        unfocusedContainerColor = inputDarkBg,
-                        focusedBorderColor = signalOrange,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = signalOrange,
-                        focusedLabelColor = signalOrange
+                        focusedContainerColor = ext.cardElevated,
+                        unfocusedContainerColor = ext.cardElevated,
+                        focusedBorderColor = primary,
+                        unfocusedBorderColor = ext.borderSubtle,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = primary,
+                        focusedLabelColor = primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(OrbitRadii.control)
                 )
 
                 if (errorMessage != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = errorMessage!!,
-                        color = Color(0xFFFF5252),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
 
@@ -4537,13 +4656,14 @@ fun ChangeUsernameDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(end = 8.dp)
                     ) {
                         Text(
                             text = stringResource(id = R.string.cancel),
-                            color = Color(0xFF8E94A8),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -4557,17 +4677,17 @@ fun ChangeUsernameDialog(
                                 onSave(trimmed)
                             }
                         },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = signalOrange,
-                            contentColor = Color.Black
+                            containerColor = primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(OrbitRadii.control),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = stringResource(id = R.string.save_changes),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -4582,16 +4702,16 @@ fun SearchEngineDialog(
     onDismiss: () -> Unit,
     onSelectEngine: (SearchEngine) -> Unit
 ) {
-    val signalOrange = Color(0xFFFF6B35)
+    val primary = MaterialTheme.colorScheme.primary
+    val ext = OrbitTheme.colors
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 text = stringResource(id = R.string.search_engine_title),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
@@ -4603,8 +4723,8 @@ fun SearchEngineDialog(
             ) {
                 Text(
                     text = stringResource(id = R.string.search_engine_desc),
-                    color = Color(0xFF8E94A8),
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 SearchEnginePreferences.ENGINES.forEach { engine ->
@@ -4612,38 +4732,36 @@ fun SearchEngineDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) signalOrange.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated)
                             .border(
                                 1.dp,
-                                if (isSelected) signalOrange.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(12.dp)
+                                if (isSelected) primary else ext.borderSubtle,
+                                RoundedCornerShape(OrbitRadii.control)
                             )
-                            .clickable {
-                                onSelectEngine(engine)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .clickable { onSelectEngine(engine) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = engine.name,
-                                color = if (isSelected) signalOrange else Color.White,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 14.sp
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isSelected) primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = engine.homeUrl.removePrefix("https://").removePrefix("www."),
-                                color = Color(0xFF5A6178),
-                                fontSize = 11.sp
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Selected",
-                                tint = signalOrange,
+                                tint = primary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -4653,11 +4771,15 @@ fun SearchEngineDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(id = R.string.cancel), color = signalOrange, fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(id = R.string.cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = primary
+                )
             }
         },
-        containerColor = Color(0xFF161722),
-        shape = RoundedCornerShape(18.dp)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(OrbitRadii.cardLarge)
     )
 }
 

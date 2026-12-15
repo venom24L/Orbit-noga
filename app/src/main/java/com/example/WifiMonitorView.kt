@@ -7,11 +7,15 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,13 +25,54 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,13 +80,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.components.OrbitProportionalBar
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.LocalDate
@@ -68,13 +125,17 @@ fun WifiMonitorCockpitContent(
     var lastDetectedTransport by remember { mutableStateOf<String?>(null) }
     var networkChangeTrigger by remember { mutableStateOf(0) }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val neonCyan = Color(0xFF00F0FF)
-    val trackBlue = Color(0xFF3D9BFF)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF8E95AA)
-    val emeraldGreen = Color(0xFF00E676)
-    val alertPink = Color(0xFFFF2A85)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val statusWarning = ext.statusWarning
+    val telemetryCyan = ext.telemetryCyan
+    val telemetryBlue = ext.telemetryBlue
+    val inkLight = cs.onSurface
+    val inkDim = cs.onSurfaceVariant
+    val statusSuccess = ext.statusSuccess
+    val statusDanger = ext.statusDanger
+    val gaugeTrackColor = ext.borderSubtle.copy(alpha = if (ext.isDark) 0.75f else 0.9f)
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -145,11 +206,9 @@ fun WifiMonitorCockpitContent(
 
     // Dynamic polling: on screen open, on network change, every 30s for usage, and at midnight rollover
     LaunchedEffect(configVersion, networkChangeTrigger) {
-        // Note: The Android system updates network stats periodically, so a small delay vs. real-time is expected.
         var lastDay = LocalDate.now()
         var lastUsageQueryTime = 0L
 
-        // Initial sample immediately on open / network change
         metrics = WifiMonitorManager.sampleWifiMetrics(context, forceUsageQuery = true)
         lastUsageQueryTime = System.currentTimeMillis()
 
@@ -181,7 +240,6 @@ fun WifiMonitorCockpitContent(
     val displayMode = remember(configVersion) { WifiMonitorPreferences.getDisplayMode(context) }
     val isPingEnabledPref = remember(configVersion) { WifiMonitorPreferences.isPingEnabled(context) }
 
-    // Pulsing animations for active indicators and alerts
     val infiniteTransition = rememberInfiniteTransition(label = "WifiPulseTransition")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.35f,
@@ -202,7 +260,6 @@ fun WifiMonitorCockpitContent(
         label = "alertPulse"
     )
 
-    // Current tab usage calculations
     val currentUsageBytes = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileBytes else metrics.todayWifiBytes
     val currentUsageFormatted = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileFormatted else metrics.todayWifiFormatted
     val currentUsageMb = if (selectedTab == NetworkMonitorTab.MOBILE) metrics.todayMobileMb else metrics.todayWifiMb
@@ -216,7 +273,6 @@ fun WifiMonitorCockpitContent(
     val isLimitExceeded = dailyLimitMb > 0f && usageRatio >= 1.0f
     val isNearLimit = dailyLimitMb > 0f && usageRatio >= 0.8f && usageRatio < 1.0f
 
-    // Gauge fraction based on download speed (logarithmic mapping for responsive visual sweep)
     val speedBps = metrics.downloadSpeedBps.toDouble()
     val speedFraction = when {
         speedBps <= 0.0 -> 0.02f
@@ -237,49 +293,58 @@ fun WifiMonitorCockpitContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x0FFFFFFF))
-                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                .background(ext.cardElevated)
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Beacon Indicator
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (metrics.isConnected) neonCyan.copy(alpha = 0.15f) else alertPink.copy(alpha = 0.15f))
-                        .border(1.dp, if (metrics.isConnected) neonCyan.copy(alpha = 0.45f) else alertPink.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (metrics.isConnected) telemetryCyan.copy(alpha = 0.14f) else statusDanger.copy(alpha = 0.14f))
+                        .border(
+                            1.dp,
+                            if (metrics.isConnected) telemetryCyan.copy(alpha = 0.45f) else statusDanger.copy(alpha = 0.45f),
+                            RoundedCornerShape(10.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (metrics.isWifi) Icons.Default.Wifi else if (metrics.isMobile) Icons.Default.SignalCellularAlt else Icons.Default.WifiOff,
                         contentDescription = null,
-                        tint = if (metrics.isConnected) neonCyan else alertPink,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (metrics.isConnected) telemetryCyan else statusDanger,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(5.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
-                                .background(if (metrics.isConnected) emeraldGreen.copy(alpha = pulseAlpha) else alertPink)
+                                .background(if (metrics.isConnected) statusSuccess.copy(alpha = pulseAlpha) else statusDanger)
                         )
                         Text(
                             text = metrics.headerLabel,
-                            color = if (metrics.isConnected) neonCyan else alertPink,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp
+                            color = if (metrics.isConnected) telemetryCyan else statusDanger,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = rtlSafeLetterSpacing(0.8.sp, layoutDirection)
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(
@@ -289,7 +354,7 @@ fun WifiMonitorCockpitContent(
                         Text(
                             text = metrics.networkTitle,
                             color = inkLight,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -298,29 +363,29 @@ fun WifiMonitorCockpitContent(
                         if (metrics.isWifi && metrics.frequencyBand.isNotBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(neonCyan.copy(alpha = 0.15f))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(telemetryCyan.copy(alpha = 0.15f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = metrics.frequencyBand,
-                                    color = neonCyan,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = telemetryCyan,
+                                    style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                    fontSize = 9.5.sp
                                 )
                             }
                         } else if (metrics.isMobile && metrics.networkGeneration.isNotBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(trackBlue.copy(alpha = 0.15f))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(telemetryBlue.copy(alpha = 0.15f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
                                     text = metrics.networkGeneration,
-                                    color = trackBlue,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = telemetryBlue,
+                                    style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                    fontSize = 9.5.sp
                                 )
                             }
                         }
@@ -328,18 +393,16 @@ fun WifiMonitorCockpitContent(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Latency / Ping Pill & Settings Gear
+            // Latency / Ping Pill & Calendar/Settings Actions
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (isPingEnabledPref && metrics.pingMs >= 0) {
                     val pingColor = when (metrics.pingQuality) {
-                        PingQuality.ULTRA_LOW -> emeraldGreen
-                        PingQuality.GOOD -> neonCyan
-                        PingQuality.HIGH -> signalOrange
+                        PingQuality.ULTRA_LOW -> statusSuccess
+                        PingQuality.GOOD -> telemetryCyan
+                        PingQuality.HIGH -> statusWarning
                         PingQuality.OFFLINE -> inkDim
                     }
                     Box(
@@ -347,7 +410,7 @@ fun WifiMonitorCockpitContent(
                             .clip(RoundedCornerShape(10.dp))
                             .background(pingColor.copy(alpha = 0.12f))
                             .border(1.dp, pingColor.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                            .padding(horizontal = 7.dp, vertical = 4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -362,8 +425,8 @@ fun WifiMonitorCockpitContent(
                             Text(
                                 text = "${metrics.pingMs} ms",
                                 color = pingColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                                fontSize = 10.sp
                             )
                         }
                     }
@@ -371,25 +434,25 @@ fun WifiMonitorCockpitContent(
 
                 IconButton(
                     onClick = { showMonthlyTracker = true },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CalendarMonth,
                         contentDescription = stringResource(id = R.string.monthly_tracker_button),
-                        tint = neonCyan,
-                        modifier = Modifier.size(17.dp)
+                        tint = telemetryCyan,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
-                        contentDescription = "Wi-Fi Monitor Settings",
+                        contentDescription = stringResource(id = R.string.dialog_set_limit_title),
                         tint = inkDim,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -401,26 +464,30 @@ fun WifiMonitorCockpitContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.05f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                .padding(3.dp),
+                .clip(RoundedCornerShape(OrbitRadii.control))
+                .background(ext.cardElevated)
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Wi-Fi Tab
             val isWifiSelected = selectedTab == NetworkMonitorTab.WIFI
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isWifiSelected) neonCyan.copy(alpha = 0.20f) else Color.Transparent)
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isWifiSelected) {
+                            if (ext.isDark) telemetryCyan.copy(alpha = 0.20f).compositeOver(ext.card) else ext.card
+                        } else Color.Transparent
+                    )
                     .border(
                         1.dp,
-                        if (isWifiSelected) neonCyan.copy(alpha = 0.65f) else Color.Transparent,
-                        RoundedCornerShape(9.dp)
+                        if (isWifiSelected) telemetryCyan.copy(alpha = if (ext.isDark) 0.65f else 0.50f) else Color.Transparent,
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable { selectedTab = NetworkMonitorTab.WIFI }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -430,38 +497,44 @@ fun WifiMonitorCockpitContent(
                     Icon(
                         imageVector = Icons.Default.Wifi,
                         contentDescription = null,
-                        tint = if (isWifiSelected) neonCyan else inkDim,
-                        modifier = Modifier.size(13.dp)
+                        tint = if (isWifiSelected) telemetryCyan else inkDim,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Wi-Fi",
-                        color = if (isWifiSelected) Color.White else inkDim,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(id = R.string.wifi_app_usage_filter_wifi),
+                        color = if (isWifiSelected) inkLight else inkDim,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isWifiSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
                     )
                     Text(
                         text = "(${metrics.todayWifiFormatted})",
-                        color = if (isWifiSelected) neonCyan else inkDim.copy(alpha = 0.7f),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium
+                        color = if (isWifiSelected) telemetryCyan else inkDim.copy(alpha = 0.75f),
+                        style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                        fontSize = 10.sp,
+                        maxLines = 1
                     )
                 }
             }
 
-            // Mobile Tab
             val isMobileSelected = selectedTab == NetworkMonitorTab.MOBILE
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isMobileSelected) trackBlue.copy(alpha = 0.20f) else Color.Transparent)
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isMobileSelected) {
+                            if (ext.isDark) telemetryBlue.copy(alpha = 0.20f).compositeOver(ext.card) else ext.card
+                        } else Color.Transparent
+                    )
                     .border(
                         1.dp,
-                        if (isMobileSelected) trackBlue.copy(alpha = 0.65f) else Color.Transparent,
-                        RoundedCornerShape(9.dp)
+                        if (isMobileSelected) telemetryBlue.copy(alpha = if (ext.isDark) 0.65f else 0.50f) else Color.Transparent,
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable { selectedTab = NetworkMonitorTab.MOBILE }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -471,20 +544,22 @@ fun WifiMonitorCockpitContent(
                     Icon(
                         imageVector = Icons.Default.SignalCellularAlt,
                         contentDescription = null,
-                        tint = if (isMobileSelected) trackBlue else inkDim,
-                        modifier = Modifier.size(13.dp)
+                        tint = if (isMobileSelected) telemetryBlue else inkDim,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Mobile Data",
-                        color = if (isMobileSelected) Color.White else inkDim,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(id = R.string.wifi_app_usage_filter_mobile),
+                        color = if (isMobileSelected) inkLight else inkDim,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isMobileSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
                     )
                     Text(
                         text = "(${metrics.todayMobileFormatted})",
-                        color = if (isMobileSelected) trackBlue else inkDim.copy(alpha = 0.7f),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium
+                        color = if (isMobileSelected) telemetryBlue else inkDim.copy(alpha = 0.75f),
+                        style = OrbitNumericStyles.metricCompact.copy(textDirection = TextDirection.Ltr),
+                        fontSize = 10.sp,
+                        maxLines = 1
                     )
                 }
             }
@@ -492,24 +567,22 @@ fun WifiMonitorCockpitContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. Hero Cockpit HUD (Speedometer for SPEED/ALL, or Dedicated Daily Usage Gauge for USAGE_ONLY)
+        // 2. Hero Cockpit HUD
         if (displayMode == WifiMonitorPreferences.DISPLAY_USAGE_ONLY) {
-            // Dedicated Hero Daily Usage Cockpit HUD
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0x0EFFFFFF))
-                    .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                    .background(ext.cardElevated)
+                    .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Circular HUD Arc Gauge (Daily Usage vs Daily Limit)
                 val usageFraction = if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
                     (currentUsageMb / metrics.dailyLimitMb).coerceIn(0.02f, 1.0f)
                 } else {
-                    0.04f // Neutral state: subtle minimal notch, not full!
+                    0.04f
                 }
                 val animatedUsageFraction by animateFloatAsState(
                     targetValue = usageFraction,
@@ -545,9 +618,9 @@ fun WifiMonitorCockpitContent(
                             val endX = arcCenter.x + outerR * cos(tickAngleRad).toFloat()
                             val endY = arcCenter.y + outerR * sin(tickAngleRad).toFloat()
 
-                            val tickColor = if (isLimitExceeded) alertPink else if (isNearLimit) signalOrange else neonCyan
+                            val tickColor = if (isLimitExceeded) statusDanger else if (isNearLimit) statusWarning else telemetryCyan
                             drawLine(
-                                color = if (isTickActive) tickColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
+                                color = if (isTickActive) tickColor.copy(alpha = 0.85f) else gaugeTrackColor,
                                 start = Offset(startX, startY),
                                 end = Offset(endX, endY),
                                 strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
@@ -555,25 +628,23 @@ fun WifiMonitorCockpitContent(
                             )
                         }
 
-                        // Background Track
                         drawArc(
-                            color = Color.White.copy(alpha = 0.08f),
+                            color = gaugeTrackColor,
                             startAngle = startAngleDeg,
                             sweepAngle = sweepAngleDeg,
                             useCenter = false,
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                         )
 
-                        // Active Foreground Arc
                         val arcGradient = if (isLimitExceeded) {
-                            Brush.sweepGradient(0.0f to alertPink, 1.0f to alertPink)
+                            Brush.sweepGradient(0.0f to statusDanger, 1.0f to statusDanger)
                         } else if (isNearLimit) {
-                            Brush.sweepGradient(0.0f to signalOrange, 1.0f to alertPink)
+                            Brush.sweepGradient(0.0f to statusWarning, 1.0f to statusDanger)
                         } else {
                             Brush.sweepGradient(
-                                0.0f to trackBlue,
-                                0.5f to neonCyan,
-                                1.0f to emeraldGreen
+                                0.0f to telemetryBlue,
+                                0.5f to telemetryCyan,
+                                1.0f to statusSuccess
                             )
                         }
 
@@ -590,94 +661,89 @@ fun WifiMonitorCockpitContent(
                             val tipX = arcCenter.x + arcRadius * cos(tipAngleRad).toFloat()
                             val tipY = arcCenter.y + arcRadius * sin(tipAngleRad).toFloat()
                             drawCircle(
-                                color = Color.White,
-                                radius = 3.dp.toPx(),
+                                color = if (isLimitExceeded) statusDanger else telemetryCyan,
+                                radius = 5.5.dp.toPx(),
                                 center = Offset(tipX, tipY)
                             )
                             drawCircle(
-                                color = if (isLimitExceeded) alertPink else neonCyan,
-                                radius = 6.dp.toPx(),
+                                color = Color.White,
+                                radius = 2.5.dp.toPx(),
                                 center = Offset(tipX, tipY)
                             )
                         }
                     }
 
-                    // Center Daily Usage Readout
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (currentUsageBytes == null) {
-                            Text(
-                                text = "—",
-                                color = inkLight,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                            Text(
-                                text = "NO DATA",
-                                color = inkDim,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        } else if (metrics.dailyLimitMb > 0f) {
-                            val percentInt = (usageRatio * 100).toInt()
-                            Text(
-                                text = "$percentInt%",
-                                color = if (isLimitExceeded) alertPink else inkLight,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.5).sp
-                            )
-                            Text(
-                                text = "OF LIMIT",
-                                color = if (isLimitExceeded) alertPink else neonCyan,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        } else {
-                            val formatted = currentUsageFormatted
-                            val numberPart = formatted.substringBefore(" ")
-                            val unitPart = formatted.substringAfter(" ", "MB")
-                            Text(
-                                text = numberPart,
-                                color = inkLight,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.5).sp
-                            )
-                            Text(
-                                text = unitPart,
-                                color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            if (currentUsageBytes == null) {
+                                Text(
+                                    text = "—",
+                                    color = inkLight,
+                                    style = OrbitNumericStyles.heroTotal,
+                                    fontSize = 20.sp
+                                )
+                                Text(
+                                    text = "NO DATA",
+                                    color = inkDim,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else if (metrics.dailyLimitMb > 0f) {
+                                val percentInt = (usageRatio * 100).toInt()
+                                Text(
+                                    text = "$percentInt%",
+                                    color = if (isLimitExceeded) statusDanger else inkLight,
+                                    style = OrbitNumericStyles.heroTotal,
+                                    fontSize = 18.sp
+                                )
+                                Text(
+                                    text = "LIMIT",
+                                    color = if (isLimitExceeded) statusDanger else telemetryCyan,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                val formatted = currentUsageFormatted
+                                val numberPart = formatted.substringBefore(" ")
+                                val unitPart = formatted.substringAfter(" ", "MB")
+                                Text(
+                                    text = numberPart,
+                                    color = inkLight,
+                                    style = OrbitNumericStyles.heroTotal,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    text = unitPart,
+                                    color = if (selectedTab == NetworkMonitorTab.MOBILE) telemetryBlue else telemetryCyan,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
 
-                // Right Telemetry: Detailed Data Consumption Metrics
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    val syncColor = if (metrics.hasUsagePermission) emeraldGreen else neonCyan
+                    val syncColor = if (metrics.hasUsagePermission) statusSuccess else telemetryCyan
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(syncColor.copy(alpha = 0.15f))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(syncColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(4.dp)
+                                    .size(5.dp)
                                     .clip(CircleShape)
                                     .background(syncColor)
                             )
@@ -686,12 +752,12 @@ fun WifiMonitorCockpitContent(
                                     id = if (metrics.hasUsagePermission) R.string.wifi_metric_os_sync else R.string.wifi_metric_live_track
                                 ),
                                 color = syncColor,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.5.sp
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -699,37 +765,49 @@ fun WifiMonitorCockpitContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (selectedTab == NetworkMonitorTab.MOBILE) "DAILY MOBILE USAGE" else stringResource(id = R.string.daily_usage_title),
+                            text = if (selectedTab == NetworkMonitorTab.MOBILE) {
+                                stringResource(id = R.string.wifi_daily_mobile_label)
+                            } else {
+                                stringResource(id = R.string.daily_usage_title)
+                            },
                             color = inkDim,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(neonCyan.copy(alpha = 0.14f))
-                                .border(1.dp, neonCyan.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(telemetryCyan.copy(alpha = 0.14f))
+                                .border(1.dp, telemetryCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                                 .clickable { showMonthlyTracker = true }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = neonCyan, modifier = Modifier.size(10.dp))
-                                Text(stringResource(R.string.wifi_metric_monthly), color = neonCyan, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+                                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = telemetryCyan, modifier = Modifier.size(12.dp))
+                                Text(
+                                    stringResource(R.string.wifi_metric_monthly),
+                                    color = telemetryCyan,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp
+                                )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
                         text = currentUsageFormatted,
-                        color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.5).sp
+                        color = if (selectedTab == NetworkMonitorTab.MOBILE) telemetryBlue else telemetryCyan,
+                        style = OrbitNumericStyles.heroTotal.copy(
+                            fontSize = 23.sp,
+                            textDirection = TextDirection.Ltr
+                        )
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -741,20 +819,19 @@ fun WifiMonitorCockpitContent(
                         } else {
                             "%.0f MB".format(remainingMb)
                         }
-                        val limitColor = if (isLimitExceeded) alertPink else emeraldGreen
+                        val limitColor = if (isLimitExceeded) statusDanger else statusSuccess
                         val limitLabel = if (isLimitExceeded) stringResource(R.string.wifi_quota_exceeded) else stringResource(R.string.wifi_quota_remaining, remainingStr)
                         Text(
                             text = limitLabel,
                             color = limitColor,
-                            fontSize = 10.5.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )
                     } else {
                         Text(
                             text = stringResource(id = R.string.limit_unlimited),
                             color = inkDim,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
                 }
@@ -766,14 +843,13 @@ fun WifiMonitorCockpitContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0x0EFFFFFF))
-                    .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                    .background(ext.cardElevated)
+                    .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Circular HUD Arc Gauge (Download Speed)
                 Box(
                     modifier = Modifier.size(96.dp),
                     contentAlignment = Alignment.Center
@@ -789,7 +865,6 @@ fun WifiMonitorCockpitContent(
                         val sweepAngleDeg = 270f
                         val activeSweepAngle = sweepAngleDeg * animatedSpeedFraction
 
-                        // Tick marks
                         for (i in 0..totalTicks) {
                             val tickAngleDeg = startAngleDeg + (sweepAngleDeg * (i.toFloat() / totalTicks))
                             val tickAngleRad = Math.toRadians(tickAngleDeg.toDouble())
@@ -804,7 +879,7 @@ fun WifiMonitorCockpitContent(
                             val endY = arcCenter.y + outerR * sin(tickAngleRad).toFloat()
 
                             drawLine(
-                                color = if (isTickActive) neonCyan.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
+                                color = if (isTickActive) telemetryCyan.copy(alpha = 0.85f) else gaugeTrackColor,
                                 start = Offset(startX, startY),
                                 end = Offset(endX, endY),
                                 strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
@@ -812,21 +887,19 @@ fun WifiMonitorCockpitContent(
                             )
                         }
 
-                        // Background Track
                         drawArc(
-                            color = Color.White.copy(alpha = 0.08f),
+                            color = gaugeTrackColor,
                             startAngle = startAngleDeg,
                             sweepAngle = sweepAngleDeg,
                             useCenter = false,
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                         )
 
-                        // Active Foreground Arc
                         val arcGradient = Brush.sweepGradient(
-                            0.0f to trackBlue,
-                            0.45f to neonCyan,
-                            0.85f to emeraldGreen,
-                            1.0f to trackBlue
+                            0.0f to telemetryBlue,
+                            0.45f to telemetryCyan,
+                            0.85f to statusSuccess,
+                            1.0f to telemetryBlue
                         )
                         drawArc(
                             brush = arcGradient,
@@ -836,52 +909,48 @@ fun WifiMonitorCockpitContent(
                             style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                         )
 
-                        // Glowing Leading Orb
                         if (activeSweepAngle > 5f) {
                             val tipAngleRad = Math.toRadians((startAngleDeg + activeSweepAngle).toDouble())
                             val tipX = arcCenter.x + arcRadius * cos(tipAngleRad).toFloat()
                             val tipY = arcCenter.y + arcRadius * sin(tipAngleRad).toFloat()
                             drawCircle(
-                                color = Color.White,
-                                radius = 3.dp.toPx(),
+                                color = telemetryCyan,
+                                radius = 5.5.dp.toPx(),
                                 center = Offset(tipX, tipY)
                             )
                             drawCircle(
-                                color = neonCyan.copy(alpha = 0.7f),
-                                radius = 6.dp.toPx(),
+                                color = Color.White,
+                                radius = 2.5.dp.toPx(),
                                 center = Offset(tipX, tipY)
                             )
                         }
                     }
 
-                    // Center Speed Readout
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = metrics.downloadValueStr,
-                            color = inkLight,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-0.5).sp
-                        )
-                        Text(
-                            text = metrics.downloadUnitStr,
-                            color = neonCyan,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = metrics.downloadValueStr,
+                                color = inkLight,
+                                style = OrbitNumericStyles.heroTotal,
+                                fontSize = 18.sp
+                            )
+                            Text(
+                                text = metrics.downloadUnitStr,
+                                color = telemetryCyan,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
-                // Right Telemetry: Live Download / Upload & Multi-Segment Meter
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    // Download Speed Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -894,27 +963,28 @@ fun WifiMonitorCockpitContent(
                             Icon(
                                 imageVector = Icons.Default.ArrowDownward,
                                 contentDescription = null,
-                                tint = neonCyan,
-                                modifier = Modifier.size(13.dp)
+                                tint = telemetryCyan,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = stringResource(id = R.string.download_speed),
                                 color = inkDim,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
                             )
                         }
                         Text(
                             text = "${metrics.downloadValueStr} ${metrics.downloadUnitStr}",
-                            color = neonCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black
+                            color = telemetryCyan,
+                            style = OrbitNumericStyles.metricReadout.copy(
+                                fontSize = 14.sp,
+                                textDirection = TextDirection.Ltr
+                            )
                         )
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Upload Speed Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -927,21 +997,23 @@ fun WifiMonitorCockpitContent(
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = null,
-                                tint = signalOrange,
-                                modifier = Modifier.size(13.dp)
+                                tint = statusWarning,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = stringResource(id = R.string.upload_speed),
                                 color = inkDim,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
                             )
                         }
                         Text(
                             text = "${metrics.uploadValueStr} ${metrics.uploadUnitStr}",
-                            color = signalOrange,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Black
+                            color = statusWarning,
+                            style = OrbitNumericStyles.metricReadout.copy(
+                                fontSize = 14.sp,
+                                textDirection = TextDirection.Ltr
+                            )
                         )
                     }
 
@@ -959,23 +1031,22 @@ fun WifiMonitorCockpitContent(
                             val segFrac = (idx + 1).toFloat() / segmentCount
                             val isLit = segFrac <= (animatedSpeedFraction + 0.05f)
                             val segColor = when {
-                                segFrac > 0.8f -> alertPink
-                                segFrac > 0.45f -> neonCyan
-                                else -> trackBlue
+                                segFrac > 0.8f -> statusDanger
+                                segFrac > 0.45f -> telemetryCyan
+                                else -> telemetryBlue
                             }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(if (isLit) segColor else Color.White.copy(alpha = 0.08f))
+                                    .background(if (isLit) segColor else gaugeTrackColor)
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Adaptive Refresh Rate Chip
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -983,8 +1054,8 @@ fun WifiMonitorCockpitContent(
                         Icon(
                             imageVector = if (metrics.isHighTraffic) Icons.Default.Bolt else Icons.Default.BatterySaver,
                             contentDescription = null,
-                            tint = if (metrics.isHighTraffic) neonCyan else emeraldGreen,
-                            modifier = Modifier.size(11.dp)
+                            tint = if (metrics.isHighTraffic) telemetryCyan else statusSuccess,
+                            modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = if (metrics.isHighTraffic) {
@@ -992,10 +1063,13 @@ fun WifiMonitorCockpitContent(
                             } else {
                                 stringResource(id = R.string.adaptive_refresh_idle)
                             },
-                            color = if (metrics.isHighTraffic) neonCyan.copy(alpha = 0.85f) else emeraldGreen.copy(alpha = 0.85f),
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
+                            color = if (metrics.isHighTraffic) telemetryCyan else statusSuccess,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = rtlSafeLetterSpacing(0.4.sp, layoutDirection)
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1010,386 +1084,123 @@ fun WifiMonitorCockpitContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val limitBorderColor = when {
-                metrics.isLimitExceeded -> alertPink
-                metrics.isNearLimit -> signalOrange
-                else -> trackBlue
+                metrics.isLimitExceeded -> statusDanger
+                metrics.isNearLimit -> statusWarning
+                else -> telemetryBlue
             }
             val pingStatColor = when (metrics.pingQuality) {
-                PingQuality.ULTRA_LOW -> emeraldGreen
-                PingQuality.GOOD -> neonCyan
-                PingQuality.HIGH -> signalOrange
+                PingQuality.ULTRA_LOW -> statusSuccess
+                PingQuality.GOOD -> telemetryCyan
+                PingQuality.HIGH -> statusWarning
                 PingQuality.OFFLINE -> inkDim
             }
 
             when (displayMode) {
                 WifiMonitorPreferences.DISPLAY_SPEED_ONLY -> {
-                    // Pod 1: Wi-Fi Link Speed
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, neonCyan.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(neonCyan))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Default.Speed, contentDescription = null, tint = neonCyan, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_link_speed), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(stringResource(R.string.wifi_speed_mbps_format, metrics.linkSpeedMbps), color = neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(6.dp, 10.dp, 8.dp, 12.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(neonCyan.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 2: Wi-Fi Frequency Band
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, trackBlue.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(trackBlue))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Default.Wifi, contentDescription = null, tint = trackBlue, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_band), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(if (metrics.frequencyBand.isNotEmpty()) metrics.frequencyBand else "2.4 GHz", color = trackBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(7.dp, 9.dp, 11.dp, 8.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(trackBlue.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 3: Latency / Ping
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, pingStatColor.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(pingStatColor))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(Icons.Default.Sensors, contentDescription = null, tint = pingStatColor, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_latency), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline), color = pingStatColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(6.dp, 8.dp, 5.dp, 10.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(pingStatColor.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = telemetryCyan,
+                        icon = Icons.Default.Speed,
+                        label = stringResource(R.string.wifi_metric_link_speed),
+                        value = stringResource(R.string.wifi_speed_mbps_format, metrics.linkSpeedMbps),
+                        barProgress = (metrics.linkSpeedMbps / 866f).coerceIn(0.15f, 1f)
+                    )
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = telemetryBlue,
+                        icon = Icons.Default.Wifi,
+                        label = stringResource(R.string.wifi_metric_band),
+                        value = if (metrics.frequencyBand.isNotEmpty()) metrics.frequencyBand else "2.4 GHz",
+                        barProgress = 0.7f
+                    )
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = pingStatColor,
+                        icon = Icons.Default.Sensors,
+                        label = stringResource(R.string.wifi_metric_latency),
+                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
+                    )
                 }
 
                 WifiMonitorPreferences.DISPLAY_USAGE_ONLY -> {
-                    // Pod 1: Daily Limit & Alerts
-                    Card(
+                    MetricPodCard(
                         modifier = Modifier
                             .weight(1f)
-                            .border(
-                                1.dp,
-                                if (metrics.isLimitExceeded) alertPink.copy(alpha = alertPulseAlpha) else limitBorderColor.copy(alpha = 0.25f),
-                                RoundedCornerShape(14.dp)
-                            )
                             .clickable { onOpenSettings() },
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(limitBorderColor))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(if (metrics.isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed, contentDescription = null, tint = limitBorderColor, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(id = R.string.daily_limit_title), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = if (metrics.dailyLimitMb > 0f) {
-                                        val percentInt = (metrics.dailyLimitPercent * 100).toInt()
-                                        stringResource(id = R.string.daily_limit_used_fmt, percentInt)
-                                    } else {
-                                        stringResource(id = R.string.daily_limit_none)
-                                    },
-                                    color = limitBorderColor,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                if (metrics.dailyLimitMb > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(Color.White.copy(alpha = 0.08f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(fraction = metrics.dailyLimitPercent.coerceIn(0f, 1f))
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(limitBorderColor)
-                                        )
-                                    }
-                                } else {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                        listOf(8.dp, 6.dp, 10.dp, 7.dp).forEach { h ->
-                                            Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(trackBlue.copy(alpha = 0.45f)))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 2: Hardware Wi-Fi Link Speed & Band
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, neonCyan.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(neonCyan))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Default.Wifi, contentDescription = null, tint = neonCyan, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_link_band), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(metrics.linkAndBand, color = neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(6.dp, 10.dp, 8.dp, 11.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(neonCyan.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 3: Latency & Health
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, pingStatColor.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(pingStatColor))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Default.Sensors, contentDescription = null, tint = pingStatColor, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_latency), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline), color = pingStatColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(6.dp, 8.dp, 5.dp, 10.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(pingStatColor.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        accent = limitBorderColor,
+                        borderOverride = if (metrics.isLimitExceeded) statusDanger.copy(alpha = alertPulseAlpha) else null,
+                        icon = if (metrics.isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed,
+                        label = stringResource(id = R.string.daily_limit_title),
+                        value = if (metrics.dailyLimitMb > 0f) {
+                            val percentInt = (metrics.dailyLimitPercent * 100).toInt()
+                            stringResource(id = R.string.daily_limit_used_fmt, percentInt)
+                        } else {
+                            stringResource(id = R.string.daily_limit_none)
+                        },
+                        barProgress = if (metrics.dailyLimitMb > 0f) metrics.dailyLimitPercent.coerceIn(0f, 1f) else 0.25f
+                    )
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = telemetryCyan,
+                        icon = Icons.Default.Wifi,
+                        label = stringResource(R.string.wifi_metric_link_band),
+                        value = metrics.linkAndBand,
+                        barProgress = 0.72f
+                    )
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = pingStatColor,
+                        icon = Icons.Default.Sensors,
+                        label = stringResource(R.string.wifi_metric_latency),
+                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
+                    )
                 }
 
                 else -> {
-                    // DISPLAY_ALL:
-                    // Pod 1: Daily Usage for Selected Tab (00:00 - Now)
-                    Card(
+                    MetricPodCard(
                         modifier = Modifier
                             .weight(1f)
-                            .border(1.dp, neonCyan.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
                             .clickable { showMonthlyTracker = true },
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(neonCyan))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                val podSyncColor = if (metrics.hasUsagePermission) emeraldGreen else neonCyan
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(podSyncColor.copy(alpha = 0.2f))
-                                        .padding(horizontal = 4.dp, vertical = 1.5.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(3.5.dp)
-                                                .clip(CircleShape)
-                                                .background(podSyncColor)
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                if (metrics.hasUsagePermission) R.string.wifi_metric_os_sync else R.string.wifi_metric_live_track
-                                            ),
-                                            color = podSyncColor,
-                                            fontSize = 7.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.DataUsage, contentDescription = null, tint = neonCyan, modifier = Modifier.size(11.dp))
-                                    Text(if (selectedTab == NetworkMonitorTab.MOBILE) "DAILY MOBILE" else "DAILY WI-FI", color = inkDim, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(currentUsageFormatted, color = if (selectedTab == NetworkMonitorTab.MOBILE) trackBlue else neonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(5.dp, 9.dp, 12.dp, 7.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(neonCyan.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 2: Daily Limit & Alerts
-                    Card(
+                        accent = if (selectedTab == NetworkMonitorTab.MOBILE) telemetryBlue else telemetryCyan,
+                        icon = Icons.Default.DataUsage,
+                        label = if (selectedTab == NetworkMonitorTab.MOBILE) {
+                            stringResource(id = R.string.wifi_daily_mobile_label)
+                        } else {
+                            stringResource(id = R.string.wifi_daily_wifi_label)
+                        },
+                        value = currentUsageFormatted,
+                        badgeText = stringResource(
+                            if (metrics.hasUsagePermission) R.string.wifi_metric_os_sync else R.string.wifi_metric_live_track
+                        ),
+                        badgeColor = if (metrics.hasUsagePermission) statusSuccess else telemetryCyan,
+                        barProgress = if (metrics.dailyLimitMb > 0f) usageRatio.coerceIn(0.1f, 1f) else 0.6f
+                    )
+                    MetricPodCard(
                         modifier = Modifier
                             .weight(1f)
-                            .border(
-                                1.dp,
-                                if (isLimitExceeded) alertPink.copy(alpha = alertPulseAlpha) else limitBorderColor.copy(alpha = 0.25f),
-                                RoundedCornerShape(14.dp)
-                            )
                             .clickable { onOpenSettings() },
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(limitBorderColor))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(if (isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed, contentDescription = null, tint = limitBorderColor, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(id = R.string.daily_limit_title), color = inkDim, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
-                                        val percentInt = (usageRatio * 100).toInt()
-                                        stringResource(id = R.string.daily_limit_used_fmt, percentInt)
-                                    } else {
-                                        stringResource(id = R.string.limit_unlimited)
-                                    },
-                                    color = limitBorderColor,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                if (metrics.dailyLimitMb > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(Color.White.copy(alpha = 0.08f))
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth(fraction = usageRatio.coerceIn(0f, 1f))
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(limitBorderColor)
-                                        )
-                                    }
-                                } else {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                        listOf(8.dp, 6.dp, 10.dp, 7.dp).forEach { h ->
-                                            Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(trackBlue.copy(alpha = 0.45f)))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Pod 3: Latency & Stability
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, pingStatColor.copy(alpha = 0.22f), RoundedCornerShape(14.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0x10FFFFFF)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.fillMaxWidth().height(2.5.dp).background(pingStatColor))
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Default.Sensors, contentDescription = null, tint = pingStatColor, modifier = Modifier.size(11.dp))
-                                    Text(stringResource(R.string.wifi_metric_latency), color = inkDim, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline), color = pingStatColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                                    listOf(6.dp, 8.dp, 5.dp, 10.dp).forEach { h ->
-                                        Box(modifier = Modifier.weight(1f).height(h).clip(RoundedCornerShape(1.dp)).background(pingStatColor.copy(alpha = 0.45f)))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        accent = limitBorderColor,
+                        borderOverride = if (isLimitExceeded) statusDanger.copy(alpha = alertPulseAlpha) else null,
+                        icon = if (isLimitExceeded) Icons.Default.Warning else Icons.Default.Speed,
+                        label = stringResource(id = R.string.daily_limit_title),
+                        value = if (metrics.dailyLimitMb > 0f && currentUsageBytes != null) {
+                            val percentInt = (usageRatio * 100).toInt()
+                            stringResource(id = R.string.daily_limit_used_fmt, percentInt)
+                        } else {
+                            stringResource(id = R.string.limit_unlimited)
+                        },
+                        barProgress = if (metrics.dailyLimitMb > 0f) usageRatio.coerceIn(0f, 1f) else 0.25f
+                    )
+                    MetricPodCard(
+                        modifier = Modifier.weight(1f),
+                        accent = pingStatColor,
+                        icon = Icons.Default.Sensors,
+                        label = stringResource(R.string.wifi_metric_latency),
+                        value = if (metrics.pingMs >= 0) "${metrics.pingMs} ms" else stringResource(id = R.string.ping_offline),
+                        barProgress = if (metrics.pingMs >= 0) (1f - (metrics.pingMs / 200f)).coerceIn(0.15f, 1f) else 0.1f
+                    )
                 }
             }
         }
@@ -1401,9 +1212,10 @@ fun WifiMonitorCockpitContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(neonCyan.copy(alpha = 0.08f))
-                    .border(1.dp, neonCyan.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(OrbitRadii.control))
+                    .background(telemetryCyan.copy(alpha = if (ext.isDark) 0.12f else 0.09f).compositeOver(ext.card))
+                    .border(1.dp, telemetryCyan.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.control))
                     .clickable {
                         try {
                             val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
@@ -1416,45 +1228,44 @@ fun WifiMonitorCockpitContent(
                             } catch (_: Throwable) {}
                         }
                     }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Sync,
                         contentDescription = null,
-                        tint = neonCyan,
-                        modifier = Modifier.size(13.dp)
+                        tint = telemetryCyan,
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(id = R.string.network_usage_perm_desc),
                         color = inkLight,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(id = R.string.network_usage_grant_btn),
-                    color = neonCyan,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    color = telemetryCyan,
+                    style = MaterialTheme.typography.labelLarge
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // 4. Limit Alert Banners (Animated pulse when approaching or exceeded)
+        // 4. Limit Alert Banners
         AnimatedVisibility(
             visible = (isLimitExceeded || isNearLimit) && displayMode != WifiMonitorPreferences.DISPLAY_SPEED_ONLY && currentUsageBytes != null,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
-            val alertBannerColor = if (isLimitExceeded) alertPink else signalOrange
+            val alertBannerColor = if (isLimitExceeded) statusDanger else statusWarning
             val percentInt = (usageRatio * 100).toInt()
             val bannerText = if (isLimitExceeded) {
                 stringResource(id = R.string.daily_limit_exceeded, percentInt)
@@ -1466,14 +1277,14 @@ fun WifiMonitorCockpitContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(alertBannerColor.copy(alpha = 0.12f))
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(alertBannerColor.copy(alpha = if (ext.isDark) 0.15f else 0.10f).compositeOver(ext.card))
                         .border(
                             1.dp,
                             alertBannerColor.copy(alpha = alertPulseAlpha),
-                            RoundedCornerShape(12.dp)
+                            RoundedCornerShape(OrbitRadii.control)
                         )
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -1481,12 +1292,12 @@ fun WifiMonitorCockpitContent(
                         imageVector = if (metrics.isLimitExceeded) Icons.Default.ErrorOutline else Icons.Default.Warning,
                         contentDescription = null,
                         tint = alertBannerColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = bannerText,
                         color = alertBannerColor,
-                        fontSize = 11.5.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1499,51 +1310,62 @@ fun WifiMonitorCockpitContent(
             onClick = onOpenSettings,
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 44.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("wifi_monitor_config_button"),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(OrbitRadii.control),
             colors = ButtonDefaults.buttonColors(
-                containerColor = neonCyan.copy(alpha = 0.14f),
-                contentColor = neonCyan
+                containerColor = ext.cardElevated,
+                contentColor = inkLight
             ),
-            border = BorderStroke(1.dp, neonCyan.copy(alpha = 0.45f)),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp
+            ),
+            border = BorderStroke(1.dp, ext.borderSubtle),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Tune,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = neonCyan
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(id = R.string.dialog_set_limit_title),
-                    color = neonCyan,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = cs.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(id = R.string.dialog_set_limit_title),
+                        color = inkLight,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(neonCyan.copy(alpha = 0.2f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(cs.primaryContainer)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (metrics.dailyLimitMb > 0f) "${metrics.dailyLimitMb.toInt()} MB" else "LIMIT OFF",
-                        color = neonCyan,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                        text = if (metrics.dailyLimitMb > 0f) {
+                            stringResource(id = R.string.wifi_limit_active_fmt, metrics.dailyLimitMb.toInt())
+                        } else {
+                            stringResource(id = R.string.wifi_limit_off_label)
+                        },
+                        color = cs.onPrimaryContainer,
+                        style = OrbitNumericStyles.metricCompact,
+                        fontSize = 10.sp
                     )
                 }
             }
@@ -1555,6 +1377,94 @@ fun WifiMonitorCockpitContent(
                 initialTab = selectedTab,
                 onDismiss = { showMonthlyTracker = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun MetricPodCard(
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    barProgress: Float,
+    modifier: Modifier = Modifier,
+    borderOverride: Color? = null,
+    badgeText: String? = null,
+    badgeColor: Color = accent
+) {
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier
+            .border(1.dp, borderOverride ?: ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium)),
+        colors = CardDefaults.cardColors(containerColor = ext.cardElevated),
+        shape = RoundedCornerShape(OrbitRadii.cardMedium)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(accent)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 9.dp, vertical = 9.dp)
+            ) {
+                if (!badgeText.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(badgeColor.copy(alpha = 0.18f))
+                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            color = badgeColor,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
+                    Text(
+                        text = label,
+                        color = cs.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = value,
+                    color = accent,
+                    style = OrbitNumericStyles.metricReadout.copy(
+                        fontSize = 12.5.sp,
+                        textDirection = TextDirection.Ltr
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(7.dp))
+                OrbitProportionalBar(
+                    progress = barProgress,
+                    startColor = accent,
+                    endColor = accent.copy(alpha = 0.75f),
+                    height = 4.dp
+                )
+            }
         }
     }
 }

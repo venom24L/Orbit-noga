@@ -45,12 +45,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.example.R
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.OrbitTheme
 import kotlin.math.roundToInt
 
 /**
@@ -85,6 +90,11 @@ fun ScreenCaptureOverlay(
     // CRITICAL: force LTR so RTL UI languages (Arabic, Persian) do NOT mirror the overlay.
     // The selection rect represents raw screen coordinates — mirroring would corrupt the
     // region handed to MediaProjection.
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val primaryColor = cs.primary
+    val onPrimaryColor = cs.onPrimary
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             modifier = Modifier
@@ -151,10 +161,10 @@ fun ScreenCaptureOverlay(
                     )
                     op(this, selPath, PathOperation.Difference)
                 }
-                drawPath(dimPath, color = Color(0x33000000))
+                drawPath(dimPath, color = Color(0x4406080C))
                 // Selection outline
                 drawRect(
-                    color = Color(0xFF00E5FF),
+                    color = primaryColor,
                     topLeft = Offset(sel.left, sel.top),
                     size = Size(sel.width, sel.height),
                     style = Stroke(width = 3f)
@@ -164,6 +174,7 @@ fun ScreenCaptureOverlay(
             // Corner handles layer — read from the SAME `selection` state.
             CornerHandlesLayer(
                 selection = selection,
+                handleAccentColor = primaryColor,
                 onTopLeftDrag = { dx, dy ->
                     selection = selection.resizedByCorner(
                         corner = Corner.TOP_LEFT, dx = dx, dy = dy,
@@ -190,7 +201,7 @@ fun ScreenCaptureOverlay(
                 }
             )
 
-            // Top bar: Cancel button + hint text.
+            // Top bar: Cancel button + hint text pill.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,17 +211,33 @@ fun ScreenCaptureOverlay(
             ) {
                 Button(
                     onClick = onCancel,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xAAFF4D4D))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ext.statusDanger,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.capture_overlay_cancel))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.capture_overlay_cancel))
+                    Text(
+                        text = stringResource(R.string.capture_overlay_cancel),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
-                Text(
-                    text = stringResource(R.string.capture_overlay_instruction),
-                    color = Color.White,
-                    fontSize = 13.sp
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.overlayCard.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, ext.borderSubtle)
+                ) {
+                    Text(
+                        text = stringResource(R.string.capture_overlay_instruction),
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
 
             // Bottom bar: Capture button centered.
@@ -233,15 +260,24 @@ fun ScreenCaptureOverlay(
                             )
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryColor,
+                        contentColor = onPrimaryColor
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Icon(
                         Icons.Default.CameraAlt,
                         contentDescription = stringResource(R.string.capture_overlay_capture),
-                        tint = Color.Black
+                        tint = onPrimaryColor
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.capture_ocr_btn), color = Color.Black, fontSize = 16.sp)
+                    Text(
+                        text = stringResource(R.string.capture_ocr_btn),
+                        color = onPrimaryColor,
+                        style = MaterialTheme.typography.titleSmall
+                    )
                 }
             }
         }
@@ -353,6 +389,7 @@ enum class Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 @Composable
 private fun CornerHandlesLayer(
     selection: SelectionState,
+    handleAccentColor: Color,
     onTopLeftDrag: (Float, Float) -> Unit,
     onTopRightDrag: (Float, Float) -> Unit,
     onBottomLeftDrag: (Float, Float) -> Unit,
@@ -367,21 +404,25 @@ private fun CornerHandlesLayer(
     CornerHandle(
         center = Offset(selection.left, selection.top),
         halfSize = half,
+        accentColor = handleAccentColor,
         onDrag = onTopLeftDrag
     )
     CornerHandle(
         center = Offset(selection.right, selection.top),
         halfSize = half,
+        accentColor = handleAccentColor,
         onDrag = onTopRightDrag
     )
     CornerHandle(
         center = Offset(selection.left, selection.bottom),
         halfSize = half,
+        accentColor = handleAccentColor,
         onDrag = onBottomLeftDrag
     )
     CornerHandle(
         center = Offset(selection.right, selection.bottom),
         halfSize = half,
+        accentColor = handleAccentColor,
         onDrag = onBottomRightDrag
     )
 }
@@ -390,6 +431,7 @@ private fun CornerHandlesLayer(
 private fun CornerHandle(
     center: Offset,
     halfSize: Float,
+    accentColor: Color,
     onDrag: (Float, Float) -> Unit
 ) {
     val density = LocalDensity.current
@@ -415,7 +457,7 @@ private fun CornerHandle(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(4.dp)
-                .background(Color(0xFF00E5FF), RoundedCornerShape(2.dp))
+                .background(accentColor, RoundedCornerShape(2.dp))
         )
     }
 }

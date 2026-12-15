@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * Ongoing Foreground Service hosting custom shortcut notifications.
  *
- * Keeps notifications persistent and active when configured,
- * ensuring high-priority OS lifecycle protection.
+ * Binds the foreground notification to the group summary whenever multiple shortcuts
+ * are active so Android/One UI keeps them organized in a single expandable stack.
  */
 class ShortcutNotificationService : Service() {
 
@@ -31,7 +31,9 @@ class ShortcutNotificationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val allShortcuts = ShortcutNotificationPreferences.getAllShortcuts(this)
-        val enabledShortcuts = allShortcuts.filter { it.isEnabled && it.packageName.isNotBlank() }
+        val enabledShortcuts = allShortcuts.filter {
+            it.isEnabled && !it.isLocked && it.packageName.isNotBlank()
+        }
 
         if (enabledShortcuts.isEmpty() || intent?.action == ShortcutNotificationManager.ACTION_STOP) {
             stopForegroundCompat()
@@ -39,50 +41,50 @@ class ShortcutNotificationService : Service() {
             return START_NOT_STICKY
         }
 
-        // The first enabled shortcut acts as the primary foreground service notification
-        val primaryShortcut = enabledShortcuts.first()
-        val primaryNotification = ShortcutNotificationManager.buildNotification(this, primaryShortcut)
+        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
+        // When 2+ shortcuts are active, attach startForeground() to the group summary itself so
+        // the summary cannot be torn down separately from its child notifications.
+        val (foregroundId, foregroundNotification) = if (enabledShortcuts.size > 1) {
+            ShortcutNotificationManager.SUMMARY_NOTIFICATION_ID to
+                ShortcutNotificationManager.buildSummaryNotification(this, enabledShortcuts)
+        } else {
+            notificationManager?.cancel(ShortcutNotificationManager.SUMMARY_NOTIFICATION_ID)
+            val single = enabledShortcuts.first()
+            single.notificationId to ShortcutNotificationManager.buildNotification(this, single, sortIndex = 0)
+        }
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
-                    primaryShortcut.notificationId,
-                    primaryNotification,
+                    foregroundId,
+                    foregroundNotification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
             } else {
-                startForeground(primaryShortcut.notificationId, primaryNotification)
+                startForeground(foregroundId, foregroundNotification)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to startForeground for ShortcutNotificationService", e)
         }
 
-        // Post all remaining enabled shortcuts as concurrent persistent notifications
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         if (notificationManager != null) {
-            for (shortcut in enabledShortcuts.drop(1)) {
-                try {
-                    val notif = ShortcutNotificationManager.buildNotification(this, shortcut)
-                    notificationManager.notify(shortcut.notificationId, notif)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to notify additional shortcut ${shortcut.id}", e)
-                }
-            }
-
-            // Post group summary if multiple shortcuts exist so they stack together cleanly
             if (enabledShortcuts.size > 1) {
-                try {
-                    val summary = ShortcutNotificationManager.buildSummaryNotification(this, enabledShortcuts.size)
-                    notificationManager.notify(ShortcutNotificationManager.SUMMARY_NOTIFICATION_ID, summary)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to post group summary notification", e)
+                enabledShortcuts.forEachIndexed { index, shortcut ->
+                    try {
+                        val notif = ShortcutNotificationManager.buildNotification(
+                            context = this,
+                            item = shortcut,
+                            sortIndex = index
+                        )
+                        notificationManager.notify(shortcut.notificationId, notif)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to notify shortcut ${shortcut.id}", e)
+                    }
                 }
-            } else {
-                notificationManager.cancel(ShortcutNotificationManager.SUMMARY_NOTIFICATION_ID)
             }
 
-            // Cancel any muted/disabled shortcuts
-            for (shortcut in allShortcuts.filter { !it.isEnabled || it.packageName.isBlank() }) {
+            for (shortcut in allShortcuts.filter { !it.isEnabled || it.isLocked || it.packageName.isBlank() }) {
                 try {
                     notificationManager.cancel(shortcut.notificationId)
                 } catch (e: Exception) {

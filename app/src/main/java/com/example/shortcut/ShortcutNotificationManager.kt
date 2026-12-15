@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -157,20 +158,13 @@ object ShortcutNotificationManager {
     }
 
     /**
-     * Builds a standard, system-compliant notification for an individual ShortcutItem.
-     *
-     * 1. Large Icon: Target app's own launcher icon.
-     * 2. Accent Color: Extracted dominant/vibrant color from the target app icon via Palette (setColor + setColorized).
-     * 3. Small Icon: Monochrome transparent Orbit silhouette (R.drawable.ic_orbit_small_monochrome).
-     * 4. Content: "Open [App Name]" and "Tap to launch" dynamically generated per shortcut.
-     * 5. Action Buttons: "Open" (launches app) and "Remove" (removes/mutes shortcut).
-     * 6. Configurable isOngoing: Allows persistent pinned or swipeable dismissable mode.
-     * 7. Grouping: Groups notifications with GROUP_KEY_SHORTCUTS.
+     * Builds a standard, system-compliant grouped notification for an individual ShortcutItem.
      */
     fun buildNotification(
         context: Context,
         item: ShortcutItem,
-        overrideAccentColor: Int? = null
+        overrideAccentColor: Int? = null,
+        sortIndex: Int = 0
     ): Notification {
         createNotificationChannel(context)
 
@@ -201,7 +195,6 @@ object ShortcutNotificationManager {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         } else {
-            // Fallback: Opens Orbit with a helpful warning if app is disabled or uninstalled
             val fallbackIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_SHORTCUT_APP_NOT_FOUND, targetPackage)
@@ -216,7 +209,6 @@ object ShortcutNotificationManager {
 
         val largeIconBitmap = resolveLargeIcon(context, iconType, targetPackage)
 
-        // Palette accent color extraction
         val accentColor = overrideAccentColor
             ?: extractAccentColorSync(largeIconBitmap, cacheKey = targetPackage)
 
@@ -236,6 +228,9 @@ object ShortcutNotificationManager {
             .setColorized(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setGroup(GROUP_KEY_SHORTCUTS)
+            .setSortKey(String.format(Locale.US, "%04d", sortIndex + 1))
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+            .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
 
@@ -243,13 +238,8 @@ object ShortcutNotificationManager {
             builder.setLargeIcon(largeIconBitmap)
         }
 
-        // Action 1: Open app
         builder.addAction(0, context.getString(R.string.shortcut_action_open), pendingIntent)
-
-        // Action 2: Remove shortcut
         builder.addAction(0, context.getString(R.string.shortcut_action_remove), removePendingIntent)
-
-        // Action 3: Kill shortcut (Locks it)
         builder.addAction(0, context.getString(R.string.shortcut_action_kill), killPendingIntent)
 
         val notification = builder.build()
@@ -272,9 +262,14 @@ object ShortcutNotificationManager {
     }
 
     /**
-     * Builds the group summary notification when multiple shortcuts are active.
+     * Builds the organized InboxStyle group summary notification when multiple shortcuts are active.
      */
-    fun buildSummaryNotification(context: Context, activeCount: Int): Notification {
+    fun buildSummaryNotification(
+        context: Context,
+        activeShortcuts: List<ShortcutItem>
+    ): Notification {
+        createNotificationChannel(context)
+
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_SHORTCUT_CONFIG, true)
@@ -285,19 +280,41 @@ object ShortcutNotificationManager {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val deletePendingIntent = NotificationDismissReceiver.createSummaryDeleteIntent(context)
+        val summaryTitle = context.getString(R.string.shortcut_notif_title_screen)
+        val summaryCountText = context.getString(R.string.shortcut_summary_active_count, activeShortcuts.size)
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(summaryTitle)
+            .setSummaryText(summaryCountText)
+        activeShortcuts.take(6).forEach { item ->
+            inboxStyle.addLine(item.displayTitle(context))
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_orbit_small_monochrome)
-            .setContentTitle(context.getString(R.string.shortcut_notif_title_screen))
-            .setContentText(context.getString(R.string.shortcut_summary_active_count, activeCount))
+            .setContentTitle(summaryTitle)
+            .setContentText(summaryCountText)
+            .setStyle(inboxStyle)
             .setContentIntent(pendingIntent)
+            .setDeleteIntent(deletePendingIntent)
             .setGroup(GROUP_KEY_SHORTCUTS)
             .setGroupSummary(true)
+            .setSortKey("0000")
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+            .setOnlyAlertOnce(true)
             .setColor(DEFAULT_ORBIT_COLOR)
             .setColorized(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
+            .setAutoCancel(false)
             .build()
+
+        notification.flags = notification.flags or
+            NotificationCompat.FLAG_NO_CLEAR or
+            NotificationCompat.FLAG_ONGOING_EVENT
+
+        return notification
     }
 
     private fun getOrbitIconBitmap(context: Context): Bitmap? {
@@ -346,12 +363,87 @@ object ShortcutNotificationManager {
     }
 
     /**
+     * Posts the group summary first (when > 1 active shortcut) and then every enabled unlocked
+     * shortcut in sorted order so Android/One UI always stacks them as a single organized group.
+     */
+    private fun postOrganizedNotificationsSync(
+        context: Context,
+        enabledShortcuts: List<ShortcutItem>,
+        allShortcuts: List<ShortcutItem>,
+        notificationManager: NotificationManager?,
+        accentOverrides: Map<String, Int> = emptyMap()
+    ) {
+        if (notificationManager == null) return
+
+        if (enabledShortcuts.size > 1) {
+            try {
+                val summaryNotif = buildSummaryNotification(context, enabledShortcuts)
+                notificationManager.notify(SUMMARY_NOTIFICATION_ID, summaryNotif)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to post group summary notification: ${e.message}")
+            }
+        } else {
+            try {
+                notificationManager.cancel(SUMMARY_NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
+        }
+
+        enabledShortcuts.forEachIndexed { index, shortcut ->
+            try {
+                val notif = buildNotification(
+                    context = context,
+                    item = shortcut,
+                    overrideAccentColor = accentOverrides[shortcut.id],
+                    sortIndex = index
+                )
+                notificationManager.notify(shortcut.notificationId, notif)
+            } catch (e: Exception) {
+                Log.w(TAG, "Notify failed for ${shortcut.id}: ${e.message}")
+            }
+        }
+
+        // Cancel any muted, locked, or incomplete shortcuts
+        for (shortcut in allShortcuts.filter { !it.isEnabled || it.isLocked || it.packageName.isBlank() }) {
+            try {
+                notificationManager.cancel(shortcut.notificationId)
+            } catch (e: Exception) {
+                Log.w(TAG, "Cancel notification failed for ${shortcut.id}: ${e.message}")
+            }
+        }
+    }
+
+    /**
      * Synchronizes all active shortcut notifications with the system notification shade.
-     * Palette color extraction and notification building execute asynchronously off the main thread.
      */
     fun syncServiceState(context: Context) {
         CoroutineScope(Dispatchers.Default).launch {
             syncServiceStateInternal(context)
+        }
+    }
+
+    /**
+     * Synchronously starts ShortcutNotificationService and posts the organized group directly
+     * inside a BOOT_COMPLETED / USER_UNLOCKED receiver before the FGS exemption expires.
+     */
+    fun syncOnBoot(context: Context) {
+        val allShortcuts = ShortcutNotificationPreferences.getAllShortcuts(context)
+        val enabledShortcuts = allShortcuts.filter { it.isEnabled && !it.isLocked && it.packageName.isNotBlank() }
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (enabledShortcuts.isNotEmpty()) {
+            val serviceIntent = Intent(context, ShortcutNotificationService::class.java).apply {
+                action = ACTION_START_OR_UPDATE
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, serviceIntent)
+                } else {
+                    context.startService(serviceIntent)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error starting ShortcutNotificationService on boot", e)
+            }
+            postOrganizedNotificationsSync(context, enabledShortcuts, allShortcuts, notificationManager)
         }
     }
 
@@ -373,42 +465,22 @@ object ShortcutNotificationManager {
                 Log.e(TAG, "Error starting ShortcutNotificationService", e)
             }
 
-            // Immediately post or update each enabled notification
+            val accentOverrides = HashMap<String, Int>(enabledShortcuts.size)
             for (shortcut in enabledShortcuts) {
                 try {
                     val largeIcon = resolveLargeIcon(context, shortcut.iconType, shortcut.packageName)
-                    val accentColor = extractAccentColor(largeIcon, cacheKey = shortcut.packageName)
-                    val notif = buildNotification(context, shortcut, overrideAccentColor = accentColor)
-                    notificationManager?.notify(shortcut.notificationId, notif)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Direct notify failed for ${shortcut.id}: ${e.message}")
+                    accentOverrides[shortcut.id] = extractAccentColor(largeIcon, cacheKey = shortcut.packageName)
+                } catch (_: Exception) {
                 }
             }
 
-            // If multiple shortcuts are enabled, manage the group summary notification
-            if (enabledShortcuts.size > 1) {
-                try {
-                    val summaryNotif = buildSummaryNotification(context, enabledShortcuts.size)
-                    notificationManager?.notify(SUMMARY_NOTIFICATION_ID, summaryNotif)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to post summary notification: ${e.message}")
-                }
-            } else {
-                try {
-                    notificationManager?.cancel(SUMMARY_NOTIFICATION_ID)
-                } catch (e: Exception) {
-                    // Ignore
-                }
-            }
-
-            // Cancel any muted, locked, or incomplete shortcuts
-            for (shortcut in allShortcuts.filter { !it.isEnabled || it.isLocked || it.packageName.isBlank() }) {
-                try {
-                    notificationManager?.cancel(shortcut.notificationId)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Cancel notification failed for ${shortcut.id}: ${e.message}")
-                }
-            }
+            postOrganizedNotificationsSync(
+                context = context,
+                enabledShortcuts = enabledShortcuts,
+                allShortcuts = allShortcuts,
+                notificationManager = notificationManager,
+                accentOverrides = accentOverrides
+            )
         } else {
             serviceIntent.action = ACTION_STOP
             try {
@@ -417,11 +489,9 @@ object ShortcutNotificationManager {
                 Log.e(TAG, "Error stopping ShortcutNotificationService", e)
             }
 
-            // Cancel summary and all individual notifications
             try {
                 notificationManager?.cancel(SUMMARY_NOTIFICATION_ID)
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             }
 
             for (shortcut in allShortcuts) {
@@ -433,25 +503,42 @@ object ShortcutNotificationManager {
             }
             try {
                 notificationManager?.cancel(NOTIFICATION_ID)
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             }
         }
     }
 
     /**
-     * Instantly respawns a shortcut notification when swiped away by the user from the status bar
-     * if the shortcut is configured as persistent/ongoing.
+     * Immediately respawns ALL active unlocked shortcuts together with the InboxStyle group
+     * summary when any shortcut or the summary itself is swiped away, ensuring they never
+     * reappear separated outside their organized group.
      */
-    fun respawnShortcutImmediately(context: Context, shortcutId: String, notificationId: Int) {
-        val shortcut = ShortcutNotificationPreferences.getShortcutById(context, shortcutId)
-        if (shortcut != null && shortcut.isEnabled && !shortcut.isLocked && shortcut.isOngoing && shortcut.packageName.isNotBlank()) {
+    fun respawnAllShortcutsOrganized(context: Context) {
+        val allShortcuts = ShortcutNotificationPreferences.getAllShortcuts(context)
+        val enabledShortcuts = allShortcuts.filter { it.isEnabled && !it.isLocked && it.packageName.isNotBlank() }
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (enabledShortcuts.isEmpty()) {
             try {
-                val notif = buildNotification(context, shortcut)
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                notificationManager?.notify(shortcut.notificationId, notif)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to immediately respawn shortcut $shortcutId", e)
+                notificationManager?.cancel(SUMMARY_NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        postOrganizedNotificationsSync(
+            context = context,
+            enabledShortcuts = enabledShortcuts,
+            allShortcuts = allShortcuts,
+            notificationManager = notificationManager
+        )
+
+        if (ShortcutNotificationService.isServiceRunning.value) {
+            try {
+                val updateIntent = Intent(context, ShortcutNotificationService::class.java).apply {
+                    action = ACTION_START_OR_UPDATE
+                }
+                context.startService(updateIntent)
+            } catch (_: Exception) {
             }
         }
     }

@@ -76,8 +76,9 @@ import com.example.R
 import com.example.capture.ScreenCaptureManager
 import com.example.capture.ScreenCaptureOverlay
 import com.example.capture.ScreenCaptureService
-import com.example.ui.theme.CardDark
-import com.example.ui.theme.TextSecondary
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.*
@@ -114,11 +115,16 @@ class OverlayActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val activeTheme = remember { ThemePreferences.getSelectedTheme(context) }
+            val appearanceMode = remember { ThemePreferences.getAppearanceMode(context) }
             val currentLanguage = remember { ThemePreferences.getLanguage(context) }
             val layoutDirection = if (currentLanguage == "ar" || currentLanguage == "fa") LayoutDirection.Rtl else LayoutDirection.Ltr
 
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                MyApplicationTheme(accentColor = activeTheme.getColor()) {
+                MyApplicationTheme(
+                    accentColor = activeTheme.getColor(),
+                    accentThemeId = activeTheme.id,
+                    appearanceMode = appearanceMode
+                ) {
                     OverlayScreen(onDismiss = { finish() })
                 }
             }
@@ -136,8 +142,10 @@ class OverlayActivity : ComponentActivity() {
 @Composable
 fun OverlayScreen(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val activeTheme = remember { ThemePreferences.getSelectedTheme(context) }
-    val accentColor = activeTheme.getColor()
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
+    val accentColor = cs.primary
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -452,15 +460,14 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                     .then(if (isImeVisible) Modifier.padding(top = 8.dp) else Modifier)
                     .widthIn(max = if (isMaximized && selectedTab == OrbitTab.BROWSER) 3600.dp else 600.dp)
                     .border(
-                        width = if (isMaximized && selectedTab == OrbitTab.BROWSER) 1.dp else 1.5.dp,
+                        width = 1.dp,
                         brush = Brush.verticalGradient(
                             listOf(
-                                accentColor.copy(alpha = if (isMaximized) 0.85f else 0.95f),
-                                accentColor.copy(alpha = 0.35f),
-                                Color.White.copy(alpha = 0.08f)
+                                accentColor.copy(alpha = if (isMaximized) 0.55f else 0.65f),
+                                ext.borderSubtle
                             )
                         ),
-                        shape = RoundedCornerShape(if (isMaximized && selectedTab == OrbitTab.BROWSER) 8.dp else 26.dp)
+                        shape = RoundedCornerShape(if (isMaximized && selectedTab == OrbitTab.BROWSER) 10.dp else 24.dp)
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -468,9 +475,9 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                     ) {
                         // Prevent dismissal when clicking inside the card
                     },
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C101D)),
-                shape = RoundedCornerShape(if (isMaximized && selectedTab == OrbitTab.BROWSER) 8.dp else 26.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 24.dp)
+                colors = CardDefaults.cardColors(containerColor = ext.overlayCard),
+                shape = RoundedCornerShape(if (isMaximized && selectedTab == OrbitTab.BROWSER) 10.dp else 24.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (ext.isDark) 20.dp else 12.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -478,7 +485,7 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                         .background(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    accentColor.copy(alpha = 0.12f),
+                                    accentColor.copy(alpha = if (ext.isDark) 0.08f else 0.04f),
                                     Color.Transparent
                                 ),
                                 radius = 950f
@@ -513,61 +520,71 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(8.dp)
+                                                .size(9.dp)
                                                 .clip(CircleShape)
                                                 .background(accentColor)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = stringResource(R.string.app_name),
-                                            color = Color.White,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.5.sp
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                letterSpacing = rtlSafeLetterSpacing(0.3.sp, layoutDirection)
+                                            ),
+                                            color = cs.onSurface
                                         )
                                     }
 
                                     // Window controls: Maximize/Restore & Close
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         if (selectedTab == OrbitTab.BROWSER) {
                                             IconButton(
                                                 onClick = { isMaximized = !isMaximized },
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.White.copy(alpha = 0.08f))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = if (isMaximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                                    contentDescription = stringResource(if (isMaximized) R.string.overlay_restore else R.string.overlay_maximize),
-                                                    tint = Color.White.copy(alpha = 0.85f),
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(ext.cardElevated)
+                                                        .border(1.dp, ext.borderSubtle, CircleShape),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isMaximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                                        contentDescription = stringResource(if (isMaximized) R.string.overlay_restore else R.string.overlay_maximize),
+                                                        tint = cs.onSurface,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                         IconButton(
                                             onClick = { animateDismiss() },
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.08f))
-                                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = stringResource(R.string.overlay_close),
-                                                tint = Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ext.cardElevated)
+                                                    .border(1.dp, ext.borderSubtle, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.overlay_close),
+                                                    tint = cs.onSurface,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
 
                                 // Tab Switcher Bar
                                 TabSwitcherBar(
@@ -774,20 +791,23 @@ fun OverlayScreen(onDismiss: () -> Unit) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Button(
                                 onClick = { animateDismiss() },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0x10FFFFFF)),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ext.cardElevated,
+                                    contentColor = cs.onSurface
+                                ),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, ext.borderSubtle),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
-                                shape = RoundedCornerShape(14.dp),
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(OrbitRadii.control),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
                                 Text(
                                     stringResource(id = R.string.overlay_close),
-                                    color = Color(0xFFC4CBDC),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 0.5.sp
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        letterSpacing = rtlSafeLetterSpacing(0.3.sp, layoutDirection)
+                                    ),
+                                    color = cs.onSurface
                                 )
                             }
                         }
@@ -848,6 +868,8 @@ fun AppGridItem(
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -874,44 +896,22 @@ fun AppGridItem(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Modern Cyber-Squircle App Icon Container
+            // Squircle App Icon Container
             Box(
                 modifier = Modifier
                     .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
                     .background(
-                        brush = Brush.verticalGradient(
-                            colors = if (isFavorite) {
-                                listOf(
-                                    Color(0xFF262114),
-                                    Color(0xFF15120B)
-                                )
-                            } else {
-                                listOf(
-                                    Color(0xFF181E30),
-                                    Color(0xFF0F1220)
-                                )
-                            }
-                        )
+                        if (isFavorite) {
+                            ext.favoriteGold.copy(alpha = if (ext.isDark) 0.14f else 0.16f)
+                        } else {
+                            ext.cardElevated
+                        }
                     )
                     .border(
                         width = if (isFavorite) 1.5.dp else 1.dp,
-                        brush = if (isFavorite) {
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFFFFD54F),
-                                    Color(0xFFFFB300).copy(alpha = 0.35f)
-                                )
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.16f),
-                                    Color.White.copy(alpha = 0.04f)
-                                )
-                            )
-                        },
-                        shape = RoundedCornerShape(16.dp)
+                        color = if (isFavorite) ext.favoriteGold.copy(alpha = 0.8f) else ext.borderSubtle,
+                        shape = RoundedCornerShape(OrbitRadii.cardMedium)
                     )
                     .padding(8.dp),
                 contentAlignment = Alignment.Center
@@ -957,7 +957,7 @@ fun AppGridItem(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .background(ext.inkMuted.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
                     )
                 }
             }
@@ -967,12 +967,15 @@ fun AppGridItem(
             // App Label
             Text(
                 text = app.label,
-                fontSize = 11.5.sp,
-                fontWeight = if (isFavorite) FontWeight.SemiBold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = if (isFavorite) FontWeight.SemiBold else FontWeight.Medium
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                color = if (isFavorite) Color.White else Color(0xFFDCE2F0),
+                color = if (isFavorite) cs.onSurface else cs.onSurface.copy(alpha = 0.88f),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -982,14 +985,14 @@ fun AppGridItem(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 4.dp, y = (-4).dp)
-                .size(24.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isFavorite) Color(0xFF2E2612) else Color(0xFF141824)
+                    if (isFavorite) ext.favoriteGold.copy(alpha = if (ext.isDark) 0.22f else 0.25f) else ext.card
                 )
                 .border(
                     1.dp,
-                    if (isFavorite) Color(0xFFFFD54F).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.14f),
+                    if (isFavorite) ext.favoriteGold.copy(alpha = 0.85f) else ext.borderSubtle,
                     CircleShape
                 )
                 .clickable { onToggleFavorite() },
@@ -998,8 +1001,8 @@ fun AppGridItem(
             Icon(
                 imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.Star,
                 contentDescription = "Favorite",
-                tint = if (isFavorite) Color(0xFFFFD54F) else Color(0xFF7E8A9F),
-                modifier = Modifier.size(13.5.dp)
+                tint = if (isFavorite) ext.favoriteGold else ext.inkMuted,
+                modifier = Modifier.size(14.dp)
             )
         }
     }

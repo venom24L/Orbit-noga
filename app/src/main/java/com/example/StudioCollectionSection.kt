@@ -5,33 +5,75 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.compose.animation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,13 +84,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import com.example.data.ArtworkEntry
 import com.example.data.OrbitRepository
+import com.example.ui.components.OrbitEmptyStateCard
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun StudioCollectionSection(
@@ -76,9 +124,9 @@ fun StudioCollectionSection(
         }
     }
 
-    val signalOrange = Color(0xFFFF6B35)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF5A6178)
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val activeAccent = cs.primary
 
     Column(
         modifier = modifier
@@ -89,6 +137,7 @@ fun StudioCollectionSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -96,25 +145,25 @@ fun StudioCollectionSection(
             FilterChipItem(
                 label = "${stringResource(id = R.string.filter_all)} (${allArtworks.size})",
                 isSelected = selectedFilter == "all",
-                accentColor = signalOrange,
+                accentColor = activeAccent,
                 onClick = { selectedFilter = "all" }
             )
             FilterChipItem(
                 label = stringResource(id = R.string.filter_canvas),
                 isSelected = selectedFilter == "canvas",
-                accentColor = signalOrange,
+                accentColor = activeAccent,
                 onClick = { selectedFilter = "canvas" }
             )
             FilterChipItem(
                 label = stringResource(id = R.string.filter_photos),
                 isSelected = selectedFilter == "photo",
-                accentColor = signalOrange,
+                accentColor = activeAccent,
                 onClick = { selectedFilter = "photo" }
             )
             FilterChipItem(
                 label = stringResource(id = R.string.filter_favorites),
                 isSelected = selectedFilter == "favorites",
-                accentColor = signalOrange,
+                accentColor = activeAccent,
                 onClick = { selectedFilter = "favorites" }
             )
         }
@@ -123,98 +172,20 @@ fun StudioCollectionSection(
 
         // Empty State or Gallery Grid
         if (filteredArtworks.isEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0E15)),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(signalOrange.copy(alpha = 0.12f), CircleShape)
-                            .border(1.dp, signalOrange.copy(alpha = 0.3f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Collections,
-                            contentDescription = null,
-                            tint = signalOrange,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(id = R.string.collection_empty_title),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = inkLight
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = stringResource(id = R.string.collection_empty_desc),
-                        fontSize = 12.sp,
-                        color = inkDim,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 18.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onNavigateToCanvas,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = signalOrange,
-                                contentColor = Color.Black
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Brush,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(id = R.string.open_canvas), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = onNavigateToUpload,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AddAPhoto,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(id = R.string.upload_photo), fontSize = 12.sp, color = Color.White)
-                        }
-                    }
-                }
-            }
+            OrbitEmptyStateCard(
+                icon = Icons.Default.Collections,
+                title = stringResource(id = R.string.collection_empty_title),
+                description = stringResource(id = R.string.collection_empty_desc),
+                iconTint = activeAccent,
+                primaryActionLabel = stringResource(id = R.string.open_canvas),
+                onPrimaryAction = onNavigateToCanvas,
+                secondaryActionLabel = stringResource(id = R.string.upload_photo),
+                onSecondaryAction = onNavigateToUpload
+            )
         } else {
             // Visual Gallery Adaptive Grid (2-3 Columns responsive)
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 140.dp),
+                columns = GridCells.Adaptive(minSize = 148.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 2400.dp),
@@ -228,7 +199,7 @@ fun StudioCollectionSection(
                 ) { artwork ->
                     ArtworkCard(
                         artwork = artwork,
-                        accentColor = signalOrange,
+                        accentColor = activeAccent,
                         onCardClick = { selectedArtworkForDetail = artwork },
                         onToggleFavorite = {
                             coroutineScope.launch(Dispatchers.IO) {
@@ -250,7 +221,7 @@ fun StudioCollectionSection(
         ArtworkDetailDialog(
             artwork = selectedArtworkForDetail!!,
             context = context,
-            accentColor = signalOrange,
+            accentColor = activeAccent,
             isServiceRunning = isServiceRunning,
             onDismiss = { selectedArtworkForDetail = null },
             onToggleFavorite = {
@@ -272,20 +243,20 @@ fun StudioCollectionSection(
     if (artworkToDelete != null) {
         AlertDialog(
             onDismissRequest = { artworkToDelete = null },
-            containerColor = Color(0xFF131520),
+            containerColor = cs.surfaceContainerHighest,
+            shape = RoundedCornerShape(OrbitRadii.cardLarge),
             title = {
                 Text(
                     text = stringResource(id = R.string.delete_artwork),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
+                    color = cs.onSurface,
+                    style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
                     text = stringResource(id = R.string.delete_artwork_confirm),
-                    color = Color(0xFF8E94A8),
-                    fontSize = 13.sp
+                    color = cs.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -303,14 +274,29 @@ fun StudioCollectionSection(
                         }
                         artworkToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF453A))
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ext.statusDanger,
+                        contentColor = Color.White
+                    )
                 ) {
-                    Text(text = "Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = stringResource(id = R.string.delete_artwork),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { artworkToDelete = null }) {
-                    Text(text = stringResource(id = R.string.cancel), color = Color(0xFF8E94A8))
+                TextButton(
+                    onClick = { artworkToDelete = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.cancel),
+                        color = cs.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         )
@@ -324,23 +310,31 @@ fun FilterChipItem(
     accentColor: Color,
     onClick: () -> Unit
 ) {
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (isSelected) accentColor.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f))
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (isSelected) accentColor.copy(alpha = if (ext.isDark) 0.18f else 0.13f)
+                else ext.cardElevated
+            )
             .border(
                 1.dp,
-                if (isSelected) accentColor else Color.White.copy(alpha = 0.1f),
-                RoundedCornerShape(20.dp)
+                if (isSelected) accentColor else ext.borderSubtle,
+                RoundedCornerShape(50)
             )
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) accentColor else Color(0xFF8E94A8)
+            color = if (isSelected) accentColor else cs.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
@@ -355,6 +349,10 @@ fun ArtworkCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+
     val bitmap = remember(artwork.filePath) {
         try {
             BitmapFactory.decodeFile(artwork.filePath)
@@ -369,27 +367,27 @@ fun ArtworkCard(
 
     val isFavorite = artwork.isFavorite
     val favoriteColor by animateColorAsState(
-        targetValue = if (isFavorite) Color(0xFFFF2A85) else Color.White.copy(alpha = 0.8f),
+        targetValue = if (isFavorite) ext.statusDanger else cs.onSurfaceVariant,
         label = "favoriteColor"
     )
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
             .clickable { onCardClick() },
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F1017)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp, pressedElevation = 8.dp),
-        shape = RoundedCornerShape(18.dp)
+        colors = CardDefaults.cardColors(containerColor = cs.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (ext.isDark) 0.dp else 2.dp),
+        shape = RoundedCornerShape(OrbitRadii.cardMedium)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Thumbnail container with overlays
+            // Thumbnail container with subtle dark slate canvas well so transparent/bright artwork stands out
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(136.dp)
-                    .background(Color(0xFF07080D)),
+                    .height(140.dp)
+                    .background(if (ext.isDark) Color(0xFF0A0D14) else ext.cardElevated),
                 contentAlignment = Alignment.Center
             ) {
                 if (bitmap != null) {
@@ -399,54 +397,62 @@ fun ArtworkCard(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(10.dp)
+                            .padding(12.dp)
                             .clip(CircleShape)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.BrokenImage,
                         contentDescription = null,
-                        tint = Color.Gray.copy(alpha = 0.6f),
+                        tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
                         modifier = Modifier.size(36.dp)
                     )
                 }
 
-                // Type Badge (top left)
+                // Type Badge (top start)
+                val isCanvas = artwork.type.equals("CANVAS", ignoreCase = true)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.75f))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(7.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.badge))
+                        .background(cs.surface.copy(alpha = 0.88f))
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.badge))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
-                    val isCanvas = artwork.type.equals("CANVAS", ignoreCase = true)
                     Text(
-                        text = if (isCanvas) "CANVAS" else "PHOTO",
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isCanvas) accentColor else Color(0xFF00E5FF),
-                        letterSpacing = 0.5.sp
+                        text = stringResource(id = if (isCanvas) R.string.filter_canvas else R.string.filter_photos),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            letterSpacing = rtlSafeLetterSpacing(0.4.sp, layoutDirection)
+                        ),
+                        color = if (isCanvas) accentColor else ext.telemetryCyan
                     )
                 }
 
-                // Favorite Heart Button (top right)
+                // Favorite Heart Button (top end)
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(28.dp)
-                        .background(Color.Black.copy(alpha = 0.65f), CircleShape)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .padding(4.dp)
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = favoriteColor,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(cs.surface.copy(alpha = 0.88f))
+                            .border(1.dp, ext.borderSubtle, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = stringResource(id = R.string.filter_favorites),
+                            tint = favoriteColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
@@ -454,17 +460,19 @@ fun ArtworkCard(
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = artwork.title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = dateFormatter.format(Date(artwork.createdAt)),
-                    fontSize = 10.5.sp,
-                    color = Color(0xFF6B728E)
+                    style = OrbitNumericStyles.metricCompact,
+                    fontSize = 11.sp,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -474,24 +482,35 @@ fun ArtworkCard(
                     onClick = onApplyToBubble,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(32.dp),
+                        .defaultMinSize(minHeight = 44.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = accentColor.copy(alpha = 0.18f),
+                        containerColor = accentColor.copy(alpha = if (ext.isDark) 0.22f else 0.12f)
+                            .compositeOver(ext.card),
                         contentColor = accentColor
                     ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                        focusedElevation = 0.dp,
+                        hoveredElevation = 0.dp,
+                        disabledElevation = 0.dp
+                    ),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Use on Bubble",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(id = R.string.apply_as_bubble),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -509,6 +528,9 @@ fun ArtworkDetailDialog(
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val ext = OrbitTheme.colors
+    val cs = MaterialTheme.colorScheme
+
     val bitmap = remember(artwork.filePath) {
         try {
             BitmapFactory.decodeFile(artwork.filePath)
@@ -526,8 +548,8 @@ fun ArtworkDetailDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10121A)),
+                .border(1.dp, ext.borderSubtle, RoundedCornerShape(24.dp)),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHighest),
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(
@@ -545,45 +567,45 @@ fun ArtworkDetailDialog(
                     val isCanvas = artwork.type.equals("CANVAS", ignoreCase = true)
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(accentColor.copy(alpha = 0.2f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(accentColor.copy(alpha = 0.16f))
+                            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.badge))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (isCanvas) "CANVAS ART" else "PHOTO CROP",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = stringResource(id = if (isCanvas) R.string.filter_canvas else R.string.filter_photos),
+                            style = MaterialTheme.typography.labelSmall,
                             color = accentColor
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(
                             onClick = onToggleFavorite,
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                .clip(CircleShape)
+                                .background(ext.cardElevated)
                         ) {
                             Icon(
                                 imageVector = if (artwork.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                tint = if (artwork.isFavorite) Color(0xFFFF2A85) else Color.White,
+                                contentDescription = stringResource(id = R.string.filter_favorites),
+                                tint = if (artwork.isFavorite) ext.statusDanger else cs.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
 
                         IconButton(
-                            onClick = {
-                                shareArtworkImage(context, artwork)
-                            },
+                            onClick = { shareArtworkImage(context, artwork) },
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                .clip(CircleShape)
+                                .background(ext.cardElevated)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Share",
-                                tint = Color.White,
+                                contentDescription = stringResource(id = R.string.share_artwork),
+                                tint = cs.onSurface,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -591,13 +613,14 @@ fun ArtworkDetailDialog(
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                .clip(CircleShape)
+                                .background(ext.cardElevated)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete",
-                                tint = Color(0xFFFF453A),
+                                contentDescription = stringResource(id = R.string.delete_artwork),
+                                tint = ext.statusDanger,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -609,10 +632,10 @@ fun ArtworkDetailDialog(
                 // High-Resolution Preview Canvas Card
                 Box(
                     modifier = Modifier
-                        .size(200.dp)
+                        .size(196.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF050508))
-                        .border(2.dp, accentColor.copy(alpha = 0.6f), CircleShape),
+                        .background(if (ext.isDark) Color(0xFF0A0D14) else ext.cardElevated)
+                        .border(2.dp, accentColor.copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (bitmap != null) {
@@ -630,9 +653,8 @@ fun ArtworkDetailDialog(
                 // Title and Metadata
                 Text(
                     text = artwork.title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cs.onSurface,
                     textAlign = TextAlign.Center
                 )
 
@@ -640,8 +662,9 @@ fun ArtworkDetailDialog(
 
                 Text(
                     text = dateFormatter.format(Date(artwork.createdAt)),
-                    fontSize = 11.sp,
-                    color = Color(0xFF8E94A8),
+                    style = OrbitNumericStyles.metricCompact,
+                    fontSize = 12.sp,
+                    color = cs.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
@@ -652,7 +675,6 @@ fun ArtworkDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Apply to Floating Bubble
                     Button(
                         onClick = {
                             applyArtworkToBubble(context, artwork, isServiceRunning)
@@ -660,59 +682,57 @@ fun ArtworkDetailDialog(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        shape = RoundedCornerShape(12.dp)
+                            .defaultMinSize(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = cs.onPrimary
+                        ),
+                        shape = RoundedCornerShape(OrbitRadii.control)
                     ) {
                         Icon(
                             imageVector = Icons.Default.RadioButtonChecked,
                             contentDescription = null,
-                            tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(id = R.string.apply_as_bubble),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
 
-                    // Export to device gallery
                     OutlinedButton(
-                        onClick = {
-                            exportArtworkToGallery(context, artwork)
-                        },
+                        onClick = { exportArtworkToGallery(context, artwork) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                        shape = RoundedCornerShape(12.dp)
+                            .defaultMinSize(minHeight = 48.dp),
+                        border = BorderStroke(1.dp, ext.borderSubtle),
+                        shape = RoundedCornerShape(OrbitRadii.control)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Download,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(id = R.string.export_to_gallery),
-                            fontSize = 13.sp,
-                            color = Color.White
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface
                         )
                     }
 
-                    // Close Button
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(
                             text = stringResource(id = R.string.overlay_close),
-                            color = Color(0xFF8E94A8),
-                            fontSize = 13.sp
+                            color = cs.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }

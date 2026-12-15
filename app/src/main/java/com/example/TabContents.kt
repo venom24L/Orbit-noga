@@ -42,20 +42,29 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.VaultEntry
 import com.example.data.SpeedDialEntry
 import com.example.data.VaultFolder
-import com.example.ui.theme.TextSecondary
 import com.example.ocr.OcrManager
+import com.example.ui.components.OrbitEmptyStateCard
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitNumericStyles
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 
 @Composable
 fun TabSwitcherBar(
@@ -64,6 +73,9 @@ fun TabSwitcherBar(
     accentColor: Color
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
     val allTabs = listOf(
         Tuple4(OrbitTab.LAUNCHER, Icons.Default.Apps, stringResource(id = R.string.tool_launcher_name), ToolsPreferences.KEY_LAUNCHPAD),
         Tuple4(OrbitTab.VAULT, Icons.Default.Lock, stringResource(id = R.string.tool_vault_name), ToolsPreferences.KEY_VAULT),
@@ -87,11 +99,11 @@ fun TabSwitcherBar(
         modifier = Modifier
             .fillOuterWidth()
             .height(58.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF090D18))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+            .background(ext.cardElevated)
+            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         activeTabs.forEach { (tab, icon, label, _) ->
@@ -108,26 +120,21 @@ fun TabSwitcherBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(OrbitRadii.control))
                     .background(
                         if (isSelected) {
-                            Brush.verticalGradient(
-                                listOf(
-                                    accentColor.copy(alpha = 0.25f),
-                                    accentColor.copy(alpha = 0.08f)
-                                )
-                            )
+                            accentColor.copy(alpha = if (ext.isDark) 0.18f else 0.12f)
                         } else {
-                            Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                            Color.Transparent
                         }
                     )
                     .border(
                         1.dp,
                         if (isSelected) accentColor.copy(alpha = 0.65f) else Color.Transparent,
-                        RoundedCornerShape(10.dp)
+                        RoundedCornerShape(OrbitRadii.control)
                     )
                     .clickable { onTabSelected(tab) }
-                    .padding(horizontal = 1.dp, vertical = 2.dp),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -138,17 +145,19 @@ fun TabSwitcherBar(
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (isSelected) accentColor else TextSecondary.copy(alpha = 0.65f),
+                        tint = if (isSelected) accentColor else ext.inkMuted,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = displayLabel,
-                        fontSize = 9.sp,
-                        lineHeight = 10.5.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color.White else TextSecondary.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            letterSpacing = rtlSafeLetterSpacing((-0.2).sp, layoutDirection),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (isSelected) cs.onSurface else ext.inkSecondary,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         softWrap = true,
@@ -179,6 +188,9 @@ fun LauncherTabContent(
     accentColor: Color
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
     var isWarningDismissed by remember { mutableStateOf(ThemePreferences.isUsageWarningDismissed(context)) }
     val isSearching = searchQuery.isNotBlank()
     val favoritePackageSet = remember(favoriteApps) { favoriteApps.map { it.packageName }.toSet() }
@@ -198,24 +210,23 @@ fun LauncherTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0x18FF3B30))
-                        .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(ext.statusDanger.copy(alpha = if (ext.isDark) 0.14f else 0.10f))
+                        .border(1.dp, ext.statusDanger.copy(alpha = 0.4f), RoundedCornerShape(OrbitRadii.control))
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = "Alert",
-                        tint = Color(0xFFFF4D4D),
-                        modifier = Modifier.size(15.dp)
+                        tint = ext.statusDanger,
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = explanationReason,
-                        color = Color(0xFFFFB3B3),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -224,14 +235,14 @@ fun LauncherTabContent(
                             ThemePreferences.setUsageWarningDismissed(context, true)
                         },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(48.dp)
                             .testTag("delete_permission_warning_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(id = R.string.dismiss_permission_warning),
-                            tint = Color(0xFFFFB3B3).copy(alpha = 0.85f),
-                            modifier = Modifier.size(15.dp)
+                            tint = ext.statusDanger,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -249,9 +260,9 @@ fun LauncherTabContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(5.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.7f))
+                        .background(accentColor.copy(alpha = 0.8f))
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -260,31 +271,31 @@ fun LauncherTabContent(
                     } else {
                         stringResource(id = R.string.overlay_most_used)
                     },
-                    color = TextSecondary.copy(alpha = 0.9f),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.3.sp
+                    color = ext.inkSecondary,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = rtlSafeLetterSpacing(0.3.sp, layoutDirection)
+                    )
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Futuristic Search Bar Input Field
+        // Search Bar Input Field
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0F1424))
+                .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                .background(ext.cardElevated)
                 .border(
                     width = 1.dp,
                     brush = Brush.horizontalGradient(
                         listOf(
                             accentColor.copy(alpha = 0.45f),
-                            Color.White.copy(alpha = 0.08f)
+                            ext.borderSubtle
                         )
                     ),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(OrbitRadii.cardMedium)
                 )
         ) {
             TextField(
@@ -293,32 +304,31 @@ fun LauncherTabContent(
                 placeholder = {
                     Text(
                         stringResource(id = R.string.overlay_search_placeholder),
-                        color = TextSecondary.copy(alpha = 0.7f),
-                        fontSize = 13.5.sp
+                        color = ext.inkMuted,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 },
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
-                    color = Color.White
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = cs.onSurface
                 ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                    focusedTextColor = cs.onSurface,
+                    unfocusedTextColor = cs.onSurface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp),
+                    .height(56.dp),
                 singleLine = true,
                 leadingIcon = {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.16f)),
+                            .background(accentColor.copy(alpha = if (ext.isDark) 0.16f else 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -333,31 +343,29 @@ fun LauncherTabContent(
                     if (searchQuery.isNotEmpty()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 6.dp)
+                            modifier = Modifier.padding(end = 4.dp)
                         ) {
-                            // Match Count Badge Chip
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(accentColor.copy(alpha = 0.2f))
+                                    .clip(RoundedCornerShape(OrbitRadii.badge))
+                                    .background(accentColor.copy(alpha = 0.18f))
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "${filteredApps.size}",
                                     color = accentColor,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    style = OrbitNumericStyles.metricCompact
                                 )
                             }
                             IconButton(
                                 onClick = { onSearchQueryChange("") },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear search",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = ext.inkSecondary,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -375,48 +383,26 @@ fun LauncherTabContent(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        color = accentColor,
-                        modifier = Modifier.size(36.dp),
-                        strokeWidth = 3.dp
-                    )
-                }
+                CircularProgressIndicator(
+                    color = accentColor,
+                    modifier = Modifier.size(36.dp),
+                    strokeWidth = 3.dp
+                )
             }
         } else if (isSearching && filteredApps.isEmpty()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.10f))
-                            .border(1.dp, accentColor.copy(alpha = 0.25f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(id = R.string.overlay_no_matching),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                OrbitEmptyStateCard(
+                    icon = Icons.Default.Search,
+                    title = stringResource(id = R.string.overlay_no_matching),
+                    description = "",
+                    iconTint = accentColor
+                )
             }
         } else {
             // High-performance Lazy Grid with unique item keys and contentType
@@ -436,38 +422,38 @@ fun LauncherTabContent(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(22.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFFD54F).copy(alpha = 0.18f)),
+                                    .background(ext.favoriteGold.copy(alpha = 0.18f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = null,
-                                    tint = Color(0xFFFFD54F),
-                                    modifier = Modifier.size(12.dp)
+                                    tint = ext.favoriteGold,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(7.dp))
                             Text(
                                 text = stringResource(id = R.string.overlay_favorites).uppercase(),
-                                color = Color(0xFFFFD54F),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.3.sp
+                                color = ext.favoriteGold,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = rtlSafeLetterSpacing(1.1.sp, layoutDirection)
+                                )
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFFD54F).copy(alpha = 0.15f))
+                                    .background(ext.favoriteGold.copy(alpha = 0.16f))
                                     .padding(horizontal = 6.dp, vertical = 1.5.dp)
                             ) {
                                 Text(
                                     text = "${favoriteApps.size}",
-                                    color = Color(0xFFFFD54F),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = ext.favoriteGold,
+                                    style = OrbitNumericStyles.metricCompact,
+                                    fontSize = 10.sp
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -478,7 +464,7 @@ fun LauncherTabContent(
                                     .background(
                                         Brush.horizontalGradient(
                                             listOf(
-                                                Color(0xFFFFD54F).copy(alpha = 0.35f),
+                                                ext.favoriteGold.copy(alpha = 0.35f),
                                                 Color.Transparent
                                             )
                                         )
@@ -526,38 +512,38 @@ fun LauncherTabContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(22.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(accentColor.copy(alpha = 0.18f)),
+                                .background(accentColor.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isSearching) Icons.Default.Search else Icons.Default.Apps,
                                 contentDescription = null,
                                 tint = accentColor,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             text = if (isSearching) stringResource(id = R.string.overlay_search_results).uppercase() else stringResource(id = R.string.overlay_all_apps).uppercase(),
                             color = accentColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.3.sp
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = rtlSafeLetterSpacing(1.1.sp, layoutDirection)
+                            )
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(accentColor.copy(alpha = 0.15f))
+                                .background(accentColor.copy(alpha = 0.16f))
                                 .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         ) {
                             Text(
                                 text = "$displayedCount",
                                 color = accentColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                style = OrbitNumericStyles.metricCompact,
+                                fontSize = 10.sp
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -630,6 +616,9 @@ fun VaultTabContent(
     onScanScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
     val isModelDownloaded by OcrManager.isModelDownloaded.collectAsState()
     val isDownloading by OcrManager.isDownloading.collectAsState()
 
@@ -662,40 +651,41 @@ fun VaultTabContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(accentColor.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(OrbitRadii.badge))
+                        .background(accentColor.copy(alpha = 0.12f))
+                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.badge))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = stringResource(id = R.string.editing_saved_note),
                         color = accentColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelMedium
                     )
                     Text(
                         text = stringResource(id = R.string.cancel_edit),
-                        color = Color(0xFFFF5252),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = ext.statusDanger,
+                        style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { onStartEditing(null) }
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
         }
 
-        // Scanner Section: Compact pill when soft keyboard is up, or full flagship deck when idle
+        // Scanner Section: Compact pill when soft keyboard is up, or full optical deck when idle
         item {
             if (isImeVisible) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0F1524))
-                        .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .background(ext.cardElevated)
+                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.control))
                         .clickable(enabled = !isDownloading) {
                             if (isModelDownloaded) {
                                 onScanScreen()
@@ -703,7 +693,7 @@ fun VaultTabContent(
                                 OcrManager.checkModelStatus()
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -718,17 +708,15 @@ fun VaultTabContent(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = stringResource(id = R.string.ocr_screen_capture),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = stringResource(id = R.string.scan_screen_compact),
+                            color = cs.onSurface,
+                            style = MaterialTheme.typography.titleSmall
                         )
                     }
                     Text(
-                        text = if (isDownloading) stringResource(id = R.string.ocr_downloading) else if (!isModelDownloaded) stringResource(id = R.string.ocr_not_ready) else stringResource(id = R.string.screen_ocr_badge),
+                        text = if (isDownloading) stringResource(id = R.string.ocr_downloading) else if (!isModelDownloaded) stringResource(id = R.string.ocr_not_ready) else stringResource(id = R.string.vault_ocr_badge),
                         color = accentColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             } else {
@@ -737,221 +725,211 @@ fun VaultTabContent(
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
                 ) {
-                    // Header tag with subtle Live/Ready status
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
-                            .size(6.dp)
-                            .background(accentColor, RoundedCornerShape(50))
-                    )
-                    Text(
-                        text = stringResource(id = R.string.screen_optics),
-                        color = accentColor.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                }
-                
-                Text(
-                    text = stringResource(id = R.string.latin_only),
-                    color = TextSecondary.copy(alpha = 0.5f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
-            }
-
-            // The main asymmetrical premium Scanner Panel
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0F1524))
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Left Accent bar + Description Column
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    // Futuristic Neon Vertical Bar
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(44.dp)
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        accentColor,
-                                        accentColor.copy(alpha = 0.2f)
-                                    )
-                                ),
-                                shape = RoundedCornerShape(1.5.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(accentColor, CircleShape)
                             )
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Text(
-                            text = stringResource(id = R.string.ocr_screen_capture),
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.15.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val statusText = if (isDownloading) {
-                            stringResource(id = R.string.ocr_downloading)
-                        } else if (!isModelDownloaded) {
-                            stringResource(id = R.string.ocr_not_ready)
-                        } else {
-                            stringResource(id = R.string.ocr_extract_desc)
+                            Text(
+                                text = stringResource(id = R.string.screen_optics),
+                                color = accentColor,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = rtlSafeLetterSpacing(1.1.sp, layoutDirection)
+                                )
+                            )
                         }
-                        val statusColor = if (isDownloading) {
-                            accentColor
-                        } else if (!isModelDownloaded) {
-                            Color(0xFFFFB300)
-                        } else {
-                            TextSecondary.copy(alpha = 0.85f)
-                        }
+
                         Text(
-                            text = statusText,
-                            color = statusColor,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp
+                            text = stringResource(id = R.string.latin_only),
+                            color = ext.inkMuted,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = rtlSafeLetterSpacing(0.4.sp, layoutDirection)
+                            )
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Interactive Optical Scanner Lens trigger
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
-                val shutterScale by animateFloatAsState(
-                    targetValue = if (isPressed && !isDownloading) 0.90f else 1.0f,
-                    label = "ShutterScaleAnimation"
-                )
-                val shutterBgColor by animateColorAsState(
-                    targetValue = if (isPressed && !isDownloading) accentColor.copy(alpha = 0.35f) else accentColor.copy(alpha = 0.15f),
-                    label = "ShutterBgAnimation"
-                )
-                val shutterBorderColor by animateColorAsState(
-                    targetValue = if (isPressed && !isDownloading) accentColor else accentColor.copy(alpha = 0.5f),
-                    label = "ShutterBorderAnimation"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = shutterScale
-                            scaleY = shutterScale
-                        }
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(shutterBgColor)
-                        .border(
-                            width = 1.dp,
-                            color = shutterBorderColor,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                        .clickable(
-                            enabled = !isDownloading,
-                            interactionSource = interactionSource,
-                            indication = androidx.compose.foundation.LocalIndication.current,
-                            onClick = {
-                                if (isModelDownloaded) {
-                                    onScanScreen()
-                                } else {
-                                    OcrManager.checkModelStatus()
-                                }
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(36.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                            .background(ext.cardElevated)
                             .border(
                                 width = 1.dp,
-                                color = accentColor.copy(alpha = 0.3f),
-                                shape = RoundedCornerShape(10.dp)
-                            ),
-                        contentAlignment = Alignment.Center
+                                color = ext.borderSubtle,
+                                shape = RoundedCornerShape(OrbitRadii.cardMedium)
+                            )
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (isDownloading) {
-                            CircularProgressIndicator(
-                                color = accentColor,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(44.dp)
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                accentColor,
+                                                accentColor.copy(alpha = 0.25f)
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(2.dp)
+                                    )
                             )
-                        } else if (!isModelDownloaded) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = "Download OCR Model",
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.DocumentScanner,
-                                contentDescription = "Trigger Screen Scan",
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp)
-                            )
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column {
+                                Text(
+                                    text = stringResource(id = R.string.ocr_screen_capture),
+                                    color = cs.onSurface,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                val statusText = if (isDownloading) {
+                                    stringResource(id = R.string.ocr_downloading)
+                                } else if (!isModelDownloaded) {
+                                    stringResource(id = R.string.ocr_not_ready)
+                                } else {
+                                    stringResource(id = R.string.ocr_extract_desc)
+                                }
+                                val statusColor = if (isDownloading) {
+                                    accentColor
+                                } else if (!isModelDownloaded) {
+                                    ext.statusWarning
+                                } else {
+                                    ext.inkSecondary
+                                }
+                                Text(
+                                    text = statusText,
+                                    color = statusColor,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val shutterScale by animateFloatAsState(
+                            targetValue = if (isPressed && !isDownloading) 0.90f else 1.0f,
+                            label = "ShutterScaleAnimation"
+                        )
+                        val shutterBgColor by animateColorAsState(
+                            targetValue = if (isPressed && !isDownloading) accentColor.copy(alpha = 0.30f) else accentColor.copy(alpha = if (ext.isDark) 0.16f else 0.12f),
+                            label = "ShutterBgAnimation"
+                        )
+                        val shutterBorderColor by animateColorAsState(
+                            targetValue = if (isPressed && !isDownloading) accentColor else accentColor.copy(alpha = 0.5f),
+                            label = "ShutterBorderAnimation"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = shutterScale
+                                    scaleY = shutterScale
+                                }
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                                .background(shutterBgColor)
+                                .border(
+                                    width = 1.dp,
+                                    color = shutterBorderColor,
+                                    shape = RoundedCornerShape(OrbitRadii.cardMedium)
+                                )
+                                .clickable(
+                                    enabled = !isDownloading,
+                                    interactionSource = interactionSource,
+                                    indication = androidx.compose.foundation.LocalIndication.current,
+                                    onClick = {
+                                        if (isModelDownloaded) {
+                                            onScanScreen()
+                                        } else {
+                                            OcrManager.checkModelStatus()
+                                        }
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .border(
+                                        width = 1.dp,
+                                        color = accentColor.copy(alpha = 0.35f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isDownloading) {
+                                    CircularProgressIndicator(
+                                        color = accentColor,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else if (!isModelDownloaded) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "Download OCR Model",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.DocumentScanner,
+                                        contentDescription = "Trigger Screen Scan",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(OrbitRadii.badge))
+                            .background(ext.card)
+                            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.badge))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Info Icon",
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.ocr_english_only),
+                            color = ext.inkSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Non-intrusive informational notice directly below the OCR action (subtle Card chip)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF0F1524).copy(alpha = 0.5f))
-                    .border(0.5.dp, accentColor.copy(alpha = 0.15f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Info Icon",
-                    tint = accentColor.copy(alpha = 0.6f),
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.ocr_english_only),
-                    color = TextSecondary.copy(alpha = 0.8f),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp
-                )
-            }
         }
-    }
-}
 
         // Compose section
         item {
@@ -962,38 +940,52 @@ fun VaultTabContent(
                 TextField(
                     value = vaultText,
                     onValueChange = onVaultTextChange,
-                    placeholder = { Text(stringResource(id = R.string.write_quick_note_hint), color = TextSecondary, fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            stringResource(id = R.string.write_quick_note_hint),
+                            color = ext.inkMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0x1400E5FF),
-                        unfocusedContainerColor = Color(0x0AFFFFFF),
+                        focusedContainerColor = ext.cardElevated,
+                        unfocusedContainerColor = ext.cardElevated,
                         focusedIndicatorColor = accentColor,
                         unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .height(80.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control)),
                     maxLines = 4
                 )
-                
+
                 Spacer(modifier = Modifier.width(8.dp))
-                
+
                 IconButton(
                     onClick = onSaveEntry,
                     enabled = vaultText.isNotBlank(),
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.control))
                         .background(
-                            if (vaultText.isNotBlank()) accentColor else Color.White.copy(alpha = 0.05f),
-                            RoundedCornerShape(12.dp)
+                            if (vaultText.isNotBlank()) accentColor else ext.cardElevated,
+                            RoundedCornerShape(OrbitRadii.control)
+                        )
+                        .border(
+                            1.dp,
+                            if (vaultText.isNotBlank()) accentColor else ext.borderSubtle,
+                            RoundedCornerShape(OrbitRadii.control)
                         )
                 ) {
                     Icon(
                         imageVector = if (editingEntry != null) Icons.Default.Check else Icons.Default.Add,
                         contentDescription = if (editingEntry != null) stringResource(id = R.string.update_note) else stringResource(id = R.string.save_note),
-                        tint = if (vaultText.isNotBlank()) Color.Black else TextSecondary
+                        tint = if (vaultText.isNotBlank()) cs.onPrimary else ext.inkMuted
                     )
                 }
             }
@@ -1001,7 +993,6 @@ fun VaultTabContent(
 
         // Folders Section Header and Controls
         if (currentFolderId == null) {
-            // Root View Folder Section
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1011,19 +1002,18 @@ fun VaultTabContent(
                     Text(
                         text = stringResource(id = R.string.vault_folders),
                         color = accentColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleSmall
                     )
-                    
+
                     IconButton(
                         onClick = { isCreatingFolder = !isCreatingFolder },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = if (isCreatingFolder) Icons.Default.Close else Icons.Default.CreateNewFolder,
                             contentDescription = "New Folder",
                             tint = accentColor,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1039,20 +1029,27 @@ fun VaultTabContent(
                         TextField(
                             value = newFolderName,
                             onValueChange = { newFolderName = it },
-                            placeholder = { Text(stringResource(id = R.string.folder_name_hint), color = TextSecondary, fontSize = 14.sp) },
+                            placeholder = {
+                                Text(
+                                    stringResource(id = R.string.folder_name_hint),
+                                    color = ext.inkMuted,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
                             colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color(0x1400E5FF),
-                                unfocusedContainerColor = Color(0x0AFFFFFF),
+                                focusedContainerColor = ext.cardElevated,
+                                unfocusedContainerColor = ext.cardElevated,
                                 focusedIndicatorColor = accentColor,
                                 unfocusedIndicatorColor = Color.Transparent,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                focusedTextColor = cs.onSurface,
+                                unfocusedTextColor = cs.onSurface
                             ),
-                            textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp)
-                                .clip(RoundedCornerShape(12.dp)),
+                                .clip(RoundedCornerShape(OrbitRadii.control))
+                                .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control)),
                             singleLine = true
                         )
                         IconButton(
@@ -1066,15 +1063,21 @@ fun VaultTabContent(
                             enabled = newFolderName.isNotBlank(),
                             modifier = Modifier
                                 .size(52.dp)
+                                .clip(RoundedCornerShape(OrbitRadii.control))
                                 .background(
-                                    if (newFolderName.isNotBlank()) accentColor else Color.White.copy(alpha = 0.05f),
-                                    RoundedCornerShape(12.dp)
+                                    if (newFolderName.isNotBlank()) accentColor else ext.cardElevated,
+                                    RoundedCornerShape(OrbitRadii.control)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (newFolderName.isNotBlank()) accentColor else ext.borderSubtle,
+                                    RoundedCornerShape(OrbitRadii.control)
                                 )
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Create Folder",
-                                tint = if (newFolderName.isNotBlank()) Color.Black else TextSecondary,
+                                tint = if (newFolderName.isNotBlank()) cs.onPrimary else ext.inkMuted,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1084,28 +1087,29 @@ fun VaultTabContent(
         } else {
             // Folder Breadcrumbs Back Navigation Bar
             item {
+                val resolvedFolderName = currentFolderName.ifBlank { stringResource(id = R.string.vault_root_label) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(OrbitRadii.badge))
                         .clickable { onCurrentFolderIdChange(null) }
-                        .background(Color(0x1A00E5FF), RoundedCornerShape(8.dp))
-                        .border(0.5.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .background(accentColor.copy(alpha = 0.12f), RoundedCornerShape(OrbitRadii.badge))
+                        .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.badge))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(id = R.string.root_folder_prefix, currentFolderName ?: ""),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(id = R.string.root_folder_prefix, resolvedFolderName),
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.titleSmall
                     )
                 }
             }
@@ -1114,208 +1118,191 @@ fun VaultTabContent(
         // Main List Content (Folders & Notes)
         if (currentFolderId == null && folders.isEmpty() && savedEntries.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.vault_empty_msg),
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                OrbitEmptyStateCard(
+                    icon = Icons.Default.Lock,
+                    title = stringResource(id = R.string.tool_vault_name),
+                    description = stringResource(id = R.string.vault_empty_msg),
+                    iconTint = accentColor
+                )
             }
         } else if (currentFolderId != null && savedEntries.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.folder_empty_msg),
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                OrbitEmptyStateCard(
+                    icon = Icons.Default.Folder,
+                    title = currentFolderName.ifBlank { stringResource(id = R.string.vault_root_label) },
+                    description = stringResource(id = R.string.folder_empty_msg),
+                    iconTint = accentColor
+                )
             }
         } else {
-                // 1. Folders List (only shown in Root view)
-                if (currentFolderId == null && folders.isNotEmpty()) {
-                    items(folders) { folder ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onCurrentFolderIdChange(folder.id) }
-                                .background(Color(0x0AFFFFFF), RoundedCornerShape(10.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "Folder",
-                                tint = accentColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = folder.name,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { onDeleteFolder(folder) },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete Folder",
-                                    tint = Color(0xFFFF4D4D).copy(alpha = 0.8f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Header for Notes when both exist in Root view
-                if (currentFolderId == null && folders.isNotEmpty() && savedEntries.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(id = R.string.root_notes),
-                            color = accentColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                        )
-                    }
-                }
-
-                // 2. Notes / Entries List
-                items(savedEntries) { entry ->
+            // 1. Folders List (only shown in Root view)
+            if (currentFolderId == null && folders.isNotEmpty()) {
+                items(folders) { folder ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x0AFFFFFF), RoundedCornerShape(10.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
-                            .padding(12.dp),
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.control))
+                            .clickable { onCurrentFolderIdChange(folder.id) }
+                            .background(ext.cardElevated, RoundedCornerShape(OrbitRadii.control))
+                            .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            // Source badges
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            ) {
-                                if (entry.source == "OCR") {
-                                    Box(
-                                        modifier = Modifier
-                                            .background(accentColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                                            .border(0.5.dp, accentColor, RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.CameraAlt,
-                                                contentDescription = "OCR badge icon",
-                                                tint = accentColor,
-                                                modifier = Modifier.size(10.dp)
-                                            )
-                                            Text(
-                                                text = stringResource(id = R.string.screen_ocr_badge),
-                                                color = accentColor,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
-                                            .border(0.5.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.manual_badge),
-                                            color = Color.White.copy(alpha = 0.6f),
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = entry.content,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        // Edit note row button
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = "Folder",
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = folder.name,
+                            color = cs.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f)
+                        )
                         IconButton(
-                            onClick = { onStartEditing(entry) },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Note",
-                                tint = accentColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        // Copy to Clipboard Button
-                        IconButton(
-                            onClick = {
-                                val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val clipData = android.content.ClipData.newPlainText("Vault Note", entry.content)
-                                clipboardManager.setPrimaryClip(clipData)
-                                Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy entry",
-                                tint = accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        
-                        IconButton(
-                            onClick = { onDeleteEntry(entry) },
-                            modifier = Modifier.size(30.dp)
+                            onClick = { onDeleteFolder(folder) },
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete entry",
-                                tint = Color(0xFFFF4D4D),
-                                modifier = Modifier.size(16.dp)
+                                contentDescription = "Delete Folder",
+                                tint = ext.statusDanger,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                }
+            }
+
+            // Header for Notes when both exist in Root view
+            if (currentFolderId == null && folders.isNotEmpty() && savedEntries.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(id = R.string.root_notes),
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                    )
+                }
+            }
+
+            // 2. Notes / Entries List
+            items(savedEntries) { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ext.cardElevated, RoundedCornerShape(OrbitRadii.control))
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control))
+                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        // Source badges
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        ) {
+                            if (entry.source == "OCR") {
+                                Box(
+                                    modifier = Modifier
+                                        .background(accentColor.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                        .border(0.5.dp, accentColor, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CameraAlt,
+                                            contentDescription = "OCR badge icon",
+                                            tint = accentColor,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(id = R.string.vault_ocr_badge),
+                                            color = accentColor,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .background(ext.card, RoundedCornerShape(6.dp))
+                                        .border(0.5.dp, ext.borderSubtle, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.vault_manual_badge),
+                                        color = ext.inkSecondary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = entry.content,
+                            color = cs.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = { onStartEditing(entry) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Note",
+                            tint = accentColor,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clipData = android.content.ClipData.newPlainText("Vault Note", entry.content)
+                            clipboardManager.setPrimaryClip(clipData)
+                            Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy entry",
+                            tint = accentColor,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onDeleteEntry(entry) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete entry",
+                            tint = ext.statusDanger,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }
         }
     }
+}
 
 @Composable
 fun CalculatorTabContent(
@@ -1324,6 +1311,8 @@ fun CalculatorTabContent(
     accentColor: Color
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
     var resultText by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
 
@@ -1366,8 +1355,7 @@ fun CalculatorTabContent(
             Text(
                 text = stringResource(id = R.string.floating_calculator),
                 color = accentColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleSmall
             )
             if (resultText.isNotEmpty() && errorText.isEmpty()) {
                 IconButton(
@@ -1377,158 +1365,176 @@ fun CalculatorTabContent(
                         clipboard.setPrimaryClip(clip)
                         Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy Result",
                         tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // Display Card (Input and live result)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0F1524))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
-                    value = calculatorInput,
-                    onValueChange = onCalculatorInputChange,
-                    placeholder = { Text(stringResource(id = R.string.calc_hint), color = TextSecondary, fontSize = 13.sp) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = LocalTextStyle.current.copy(
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.End,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    singleLine = true
+        // Force LTR on Calculator Display & Keypad so Arabic RTL never mirrors arithmetic
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Display Card (Input and live result)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                        .background(ext.cardElevated)
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.cardMedium))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        TextField(
+                            value = calculatorInput,
+                            onValueChange = onCalculatorInputChange,
+                            placeholder = {
+                                Text(
+                                    stringResource(id = R.string.calc_hint),
+                                    color = ext.inkMuted,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedTextColor = cs.onSurface,
+                                unfocusedTextColor = cs.onSurface
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = OrbitNumericStyles.metricReadout.copy(
+                                fontSize = 17.sp,
+                                textAlign = TextAlign.End,
+                                textDirection = TextDirection.Ltr,
+                                color = cs.onSurface
+                            ),
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        if (errorText.isNotEmpty()) {
+                            Text(
+                                text = errorText,
+                                color = ext.statusDanger,
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text(
+                                text = resultText.ifEmpty { "0" },
+                                color = if (resultText.isNotEmpty()) accentColor else ext.inkMuted,
+                                style = OrbitNumericStyles.heroTotal.copy(
+                                    fontSize = 26.sp,
+                                    textAlign = TextAlign.End,
+                                    textDirection = TextDirection.Ltr
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                // 5-Row Calculator Keypad Grid
+                val buttonRows = listOf(
+                    listOf("C", "(", ")", "÷"),
+                    listOf("7", "8", "9", "×"),
+                    listOf("4", "5", "6", "−"),
+                    listOf("1", "2", "3", "+"),
+                    listOf("0", ".", "⌫", "=")
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                if (errorText.isNotEmpty()) {
-                    Text(
-                        text = errorText,
-                        color = Color(0xFFFF5252),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Text(
-                        text = resultText.ifEmpty { "0" },
-                        color = if (resultText.isNotEmpty()) accentColor else Color.White.copy(alpha = 0.35f),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-
-        // 5-Row Calculator Keypad Grid
-        val buttonRows = listOf(
-            listOf("C", "(", ")", "÷"),
-            listOf("7", "8", "9", "×"),
-            listOf("4", "5", "6", "−"),
-            listOf("1", "2", "3", "+"),
-            listOf("0", ".", "⌫", "=")
-        )
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            for (row in buttonRows) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    for (btn in row) {
-                        val isOperator = btn in listOf("÷", "×", "−", "+")
-                        val isClear = btn == "C"
-                        val isBackspace = btn == "⌫"
-                        val isEquals = btn == "="
-
-                        val containerColor = when {
-                            isEquals -> accentColor
-                            isOperator -> accentColor.copy(alpha = 0.2f)
-                            isClear -> Color(0x22FF5252)
-                            isBackspace -> Color.White.copy(alpha = 0.08f)
-                            else -> Color(0x0EFFFFFF)
-                        }
-
-                        val contentColor = when {
-                            isEquals -> Color.Black
-                            isOperator -> accentColor
-                            isClear -> Color(0xFFFF5252)
-                            else -> Color.White
-                        }
-
-                        val borderColor = when {
-                            isEquals -> accentColor
-                            isOperator -> accentColor.copy(alpha = 0.4f)
-                            isClear -> Color(0x44FF5252)
-                            else -> Color.White.copy(alpha = 0.06f)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(containerColor)
-                                .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-                                .clickable {
-                                    when (btn) {
-                                        "C" -> onCalculatorInputChange("")
-                                        "⌫" -> {
-                                            if (calculatorInput.isNotEmpty()) {
-                                                onCalculatorInputChange(calculatorInput.dropLast(1))
-                                            }
-                                        }
-                                        "=" -> {
-                                            if (resultText.isNotEmpty() && errorText.isEmpty()) {
-                                                onCalculatorInputChange(resultText)
-                                            }
-                                        }
-                                        else -> onCalculatorInputChange(calculatorInput + btn)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
+                    for (row in buttonRows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (isBackspace) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                    contentDescription = "Backspace",
-                                    tint = contentColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = btn,
-                                    color = contentColor,
-                                    fontSize = if (isOperator || isEquals) 18.sp else 16.sp,
-                                    fontWeight = if (isEquals || isOperator) FontWeight.Bold else FontWeight.SemiBold
-                                )
+                            for (btn in row) {
+                                val isOperator = btn in listOf("÷", "×", "−", "+")
+                                val isClear = btn == "C"
+                                val isBackspace = btn == "⌫"
+                                val isEquals = btn == "="
+
+                                val containerColor = when {
+                                    isEquals -> accentColor
+                                    isOperator -> accentColor.copy(alpha = if (ext.isDark) 0.18f else 0.14f)
+                                    isClear -> ext.statusDanger.copy(alpha = if (ext.isDark) 0.16f else 0.12f)
+                                    isBackspace -> ext.cardElevated
+                                    else -> ext.card
+                                }
+
+                                val contentColor = when {
+                                    isEquals -> cs.onPrimary
+                                    isOperator -> accentColor
+                                    isClear -> ext.statusDanger
+                                    else -> cs.onSurface
+                                }
+
+                                val borderColor = when {
+                                    isEquals -> accentColor
+                                    isOperator -> accentColor.copy(alpha = 0.45f)
+                                    isClear -> ext.statusDanger.copy(alpha = 0.4f)
+                                    else -> ext.borderSubtle
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(OrbitRadii.control))
+                                        .background(containerColor)
+                                        .border(1.dp, borderColor, RoundedCornerShape(OrbitRadii.control))
+                                        .clickable {
+                                            when (btn) {
+                                                "C" -> onCalculatorInputChange("")
+                                                "⌫" -> {
+                                                    if (calculatorInput.isNotEmpty()) {
+                                                        onCalculatorInputChange(calculatorInput.dropLast(1))
+                                                    }
+                                                }
+                                                "=" -> {
+                                                    if (resultText.isNotEmpty() && errorText.isEmpty()) {
+                                                        onCalculatorInputChange(resultText)
+                                                    }
+                                                }
+                                                else -> onCalculatorInputChange(calculatorInput + btn)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isBackspace) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                            contentDescription = "Backspace",
+                                            tint = contentColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = btn,
+                                            color = contentColor,
+                                            style = OrbitNumericStyles.metricReadout.copy(
+                                                fontSize = if (isOperator || isEquals) 19.sp else 17.sp,
+                                                fontWeight = if (isEquals || isOperator) FontWeight.Bold else FontWeight.SemiBold
+                                            )
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1552,6 +1558,8 @@ fun SpeedDialTabContent(
     onOpenInFloatingWebView: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
 
     Column(
         modifier = Modifier
@@ -1567,60 +1575,85 @@ fun SpeedDialTabContent(
                 TextField(
                     value = speedDialLabel,
                     onValueChange = onSpeedDialLabelChange,
-                    placeholder = { Text(stringResource(id = R.string.label_hint), color = TextSecondary, fontSize = 14.sp) },
+                    placeholder = {
+                        Text(
+                            stringResource(id = R.string.label_hint),
+                            color = ext.inkMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0x1400E5FF),
-                        unfocusedContainerColor = Color(0x0AFFFFFF),
+                        focusedContainerColor = ext.cardElevated,
+                        unfocusedContainerColor = ext.cardElevated,
                         focusedIndicatorColor = accentColor,
                         unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface
                     ),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control)),
                     singleLine = true
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 TextField(
                     value = speedDialUrl,
                     onValueChange = onSpeedDialUrlChange,
-                    placeholder = { Text(stringResource(id = R.string.url_hint), color = TextSecondary, fontSize = 14.sp) },
+                    placeholder = {
+                        Text(
+                            stringResource(id = R.string.url_hint),
+                            color = ext.inkMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0x1400E5FF),
-                        unfocusedContainerColor = Color(0x0AFFFFFF),
+                        focusedContainerColor = ext.cardElevated,
+                        unfocusedContainerColor = ext.cardElevated,
                         focusedIndicatorColor = accentColor,
                         unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface
                     ),
-                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = cs.onSurface,
+                        textDirection = TextDirection.Ltr
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(OrbitRadii.control))
+                        .border(1.dp, ext.borderSubtle, RoundedCornerShape(OrbitRadii.control)),
                     singleLine = true
                 )
             }
-            
+
             Spacer(modifier = Modifier.width(8.dp))
-            
+
+            val canSaveLink = speedDialLabel.isNotBlank() && speedDialUrl.isNotBlank()
             IconButton(
                 onClick = onSaveLink,
-                enabled = speedDialLabel.isNotBlank() && speedDialUrl.isNotBlank(),
+                enabled = canSaveLink,
                 modifier = Modifier
-                    .size(112.dp)
+                    .width(56.dp)
+                    .height(112.dp)
+                    .clip(RoundedCornerShape(OrbitRadii.control))
                     .background(
-                        if (speedDialLabel.isNotBlank() && speedDialUrl.isNotBlank()) accentColor else Color.White.copy(alpha = 0.05f),
-                        RoundedCornerShape(12.dp)
+                        if (canSaveLink) accentColor else ext.cardElevated,
+                        RoundedCornerShape(OrbitRadii.control)
+                    )
+                    .border(
+                        1.dp,
+                        if (canSaveLink) accentColor else ext.borderSubtle,
+                        RoundedCornerShape(OrbitRadii.control)
                     )
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add Link",
-                    tint = if (speedDialLabel.isNotBlank() && speedDialUrl.isNotBlank()) Color.Black else TextSecondary
+                    tint = if (canSaveLink) cs.onPrimary else ext.inkMuted
                 )
             }
         }
@@ -1633,14 +1666,15 @@ fun SpeedDialTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(id = R.string.browser_long_press_hint),
-                color = TextSecondary,
-                fontSize = 9.5.sp,
-                maxLines = 1
+                text = stringResource(id = R.string.speed_dial_tip),
+                color = ext.inkSecondary,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (speedDialEntries.isEmpty()) {
             Box(
@@ -1649,12 +1683,11 @@ fun SpeedDialTabContent(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = stringResource(id = R.string.no_links_yet),
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                OrbitEmptyStateCard(
+                    icon = Icons.Default.Link,
+                    title = stringResource(id = R.string.tool_dial_name),
+                    description = stringResource(id = R.string.no_links_yet),
+                    iconTint = accentColor
                 )
             }
         } else {
@@ -1689,16 +1722,14 @@ fun SpeedDialTabContent(
                                 scaleX = itemScale
                                 scaleY = itemScale
                             }
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
                             .combinedClickable(
                                 interactionSource = itemInteractionSource,
                                 indication = null,
                                 onClick = {
-                                    // Single Tap: Open URL inside Floating WebView
                                     onOpenInFloatingWebView(formattedUrl)
                                 },
                                 onLongClick = {
-                                    // Long-Press: Open URL in default external browser
                                     try {
                                         Toast.makeText(context, "Opening in external browser...", Toast.LENGTH_SHORT).show()
                                         val uri = Uri.parse(formattedUrl)
@@ -1724,53 +1755,44 @@ fun SpeedDialTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Link Icon styling matches app-grid squircle
                             Box(
                                 modifier = Modifier
                                     .size(54.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color(0xFF1B2032),
-                                                Color(0xFF101320)
-                                            )
-                                        )
-                                    )
+                                    .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                                    .background(ext.cardElevated)
                                     .border(
                                         width = 1.dp,
                                         brush = Brush.verticalGradient(
                                             listOf(
-                                                accentColor.copy(alpha = 0.5f),
-                                                Color.White.copy(alpha = 0.05f)
+                                                accentColor.copy(alpha = 0.55f),
+                                                ext.borderSubtle
                                             )
                                         ),
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = RoundedCornerShape(OrbitRadii.cardMedium)
                                     )
                                     .padding(4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                // Dynamic letter-based or globe icon
                                 val letter = entry.label.trim().firstOrNull()?.uppercase() ?: "W"
                                 Text(
                                     text = letter.toString(),
                                     color = accentColor,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.titleLarge
                                 )
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            // Link label text
                             Text(
                                 text = entry.label,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 0.sp
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                color = Color(0xFFD6DBE8),
+                                color = cs.onSurface,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1780,18 +1802,18 @@ fun SpeedDialTabContent(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = 4.dp, y = (-4).dp)
-                                .size(22.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF261214))
-                                .border(1.dp, Color(0xFFFF4D4D).copy(alpha = 0.4f), CircleShape)
+                                .background(ext.card)
+                                .border(1.dp, ext.statusDanger.copy(alpha = 0.5f), CircleShape)
                                 .clickable { onDeleteLink(entry) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Delete",
-                                tint = Color(0xFFFF6B6B),
-                                modifier = Modifier.size(12.dp)
+                                tint = ext.statusDanger,
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }

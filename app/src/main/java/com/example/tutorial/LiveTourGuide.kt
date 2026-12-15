@@ -1,49 +1,90 @@
 package com.example.tutorial
 
-import android.content.Context
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.OrbitRadii
+import com.example.ui.theme.OrbitTheme
+import com.example.ui.theme.rtlSafeLetterSpacing
 
 /**
- * Steps in the live interactive tour taking the user from place to place across Orbit.
+ * Steps in the live interactive tour taking the user across Orbit, Studio, Shortcuts, and Wi-Fi.
  */
 enum class TourStep(
     val stepIndex: Int,
-    val totalSteps: Int = 4
+    val totalSteps: Int = 5
 ) {
     ACTIVATE_ORBIT(1),
-    ORBIT_RING_FEATURES(2),
-    FIND_SHORTCUT_SECTION(3),
-    PIN_SYSTEM_SHORTCUTS(4)
+    ORBIT_OVERLAY_TOOLS(2),
+    STUDIO_CUSTOMIZATION(3),
+    PIN_SYSTEM_SHORTCUTS(4),
+    WIFI_AND_APP_USAGE(5)
 }
 
 /**
  * A live interactive guide overlay that visibly navigates the user through the app,
- * explaining Orbit activation and System Shade Shortcuts step by step.
+ * explaining Orbit activation, overlay tools, Studio styling, Shortcuts, and Wi-Fi tracking.
  */
 @Composable
 fun LiveTourGuideOverlay(
@@ -53,22 +94,27 @@ fun LiveTourGuideOverlay(
     onDismissTour: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val signalOrange = Color(0xFFFF6B35)
-    val electricBlue = Color(0xFF3D9BFF)
-    val inkLight = Color(0xFFEEF0F6)
-    val inkDim = Color(0xFF8E94A8)
-    val cardBackground = Color(0xFF0F1424)
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    val layoutDirection = LocalLayoutDirection.current
 
-    // Pulsing halo animation for visual spotlight
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+    val accentForStep = when (currentStep) {
+        TourStep.ACTIVATE_ORBIT,
+        TourStep.STUDIO_CUSTOMIZATION,
+        TourStep.PIN_SYSTEM_SHORTCUTS -> cs.primary
+        TourStep.ORBIT_OVERLAY_TOOLS,
+        TourStep.WIFI_AND_APP_USAGE -> ext.telemetryCyan
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "tour_pulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.15f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
             animation = tween(1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulseScale"
+        label = "tour_pulse_scale"
     )
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.4f,
@@ -77,60 +123,61 @@ fun LiveTourGuideOverlay(
             animation = tween(1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulseAlpha"
+        label = "tour_pulse_alpha"
     )
+
+    val blockingInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.65f))
-            .clickable(interactionSource = null, indication = null) { /* Block touches outside card */ }
+            .background(ext.scrim)
+            .clickable(interactionSource = blockingInteraction, indication = null) { }
             .padding(horizontal = 20.dp, vertical = 24.dp),
-        contentAlignment = when (currentStep) {
-            TourStep.ACTIVATE_ORBIT -> Alignment.Center
-            TourStep.ORBIT_RING_FEATURES -> Alignment.Center
-            TourStep.FIND_SHORTCUT_SECTION -> Alignment.Center
-            TourStep.PIN_SYSTEM_SHORTCUTS -> Alignment.Center
-        }
+        contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(cardBackground)
+                .clip(RoundedCornerShape(OrbitRadii.cardLarge))
+                .background(ext.overlayCard)
                 .border(
-                    width = 1.5.dp,
+                    width = 1.dp,
                     brush = Brush.verticalGradient(
-                        listOf(signalOrange.copy(alpha = 0.8f), electricBlue.copy(alpha = 0.35f))
+                        listOf(cs.primary.copy(alpha = 0.65f), ext.borderSubtle)
                     ),
-                    shape = RoundedCornerShape(26.dp)
+                    shape = RoundedCornerShape(OrbitRadii.cardLarge)
                 )
                 .padding(22.dp)
         ) {
-            // Top Bar: Step pills and Skip button
+            // Top Bar: 5 step progress pills + Skip button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Step Progress Indicators (4 steps)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    (1..4).forEach { stepNum ->
+                    (1..currentStep.totalSteps).forEach { stepNum ->
                         val isActive = stepNum == currentStep.stepIndex
                         val isPast = stepNum < currentStep.stepIndex
+                        val pillWidth by animateDpAsState(
+                            targetValue = if (isActive) 24.dp else 10.dp,
+                            label = "tour_pill_$stepNum"
+                        )
                         Box(
                             modifier = Modifier
-                                .width(if (isActive) 24.dp else 10.dp)
+                                .width(pillWidth)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
                                     when {
-                                        isActive -> signalOrange
-                                        isPast -> electricBlue
-                                        else -> Color.White.copy(alpha = 0.15f)
+                                        isActive -> cs.primary
+                                        isPast -> ext.telemetryCyan
+                                        else -> ext.borderSubtle
                                     }
                                 )
                         )
@@ -139,87 +186,79 @@ fun LiveTourGuideOverlay(
 
                 TextButton(
                     onClick = onDismissTour,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("live_tour_skip_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = stringResource(id = R.string.live_tour_skip),
-                        color = inkDim,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        color = cs.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Step Badge & Icon Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val stepIcon: ImageVector = when (currentStep) {
+                    TourStep.ACTIVATE_ORBIT -> Icons.Default.PlayCircle
+                    TourStep.ORBIT_OVERLAY_TOOLS -> Icons.Default.RadioButtonChecked
+                    TourStep.STUDIO_CUSTOMIZATION -> Icons.Default.Palette
+                    TourStep.PIN_SYSTEM_SHORTCUTS -> Icons.Default.NotificationsActive
+                    TourStep.WIFI_AND_APP_USAGE -> Icons.Default.Wifi
+                }
+
                 Box(
                     modifier = Modifier
                         .size(48.dp)
                         .scale(pulseScale)
                         .clip(CircleShape)
-                        .background(
-                            when (currentStep) {
-                                TourStep.ACTIVATE_ORBIT -> signalOrange.copy(alpha = pulseAlpha * 0.3f)
-                                TourStep.ORBIT_RING_FEATURES -> electricBlue.copy(alpha = pulseAlpha * 0.3f)
-                                TourStep.FIND_SHORTCUT_SECTION -> signalOrange.copy(alpha = pulseAlpha * 0.3f)
-                                TourStep.PIN_SYSTEM_SHORTCUTS -> electricBlue.copy(alpha = pulseAlpha * 0.3f)
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            if (currentStep == TourStep.ACTIVATE_ORBIT || currentStep == TourStep.FIND_SHORTCUT_SECTION)
-                                signalOrange.copy(alpha = pulseAlpha)
-                            else
-                                electricBlue.copy(alpha = pulseAlpha),
-                            CircleShape
-                        ),
+                        .background(accentForStep.copy(alpha = pulseAlpha * 0.24f))
+                        .border(1.dp, accentForStep.copy(alpha = pulseAlpha), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = when (currentStep) {
-                            TourStep.ACTIVATE_ORBIT -> Icons.Default.PlayCircle
-                            TourStep.ORBIT_RING_FEATURES -> Icons.Default.RadioButtonChecked
-                            TourStep.FIND_SHORTCUT_SECTION -> Icons.Default.AltRoute
-                            TourStep.PIN_SYSTEM_SHORTCUTS -> Icons.Default.NotificationsActive
-                        },
+                        imageVector = stepIcon,
                         contentDescription = null,
-                        tint = if (currentStep == TourStep.ACTIVATE_ORBIT || currentStep == TourStep.FIND_SHORTCUT_SECTION) signalOrange else electricBlue,
+                        tint = accentForStep,
                         modifier = Modifier.size(24.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when (currentStep) {
                             TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_badge)
-                            TourStep.ORBIT_RING_FEATURES -> stringResource(id = R.string.live_tour_step2_badge)
-                            TourStep.FIND_SHORTCUT_SECTION -> stringResource(id = R.string.live_tour_step3_badge)
+                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_badge)
+                            TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_badge)
                             TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_badge)
+                            TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_badge)
                         },
-                        color = signalOrange,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.5.sp
+                        color = accentForStep,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = rtlSafeLetterSpacing(0.8.sp, layoutDirection)
+                        )
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = when (currentStep) {
                             TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_title)
-                            TourStep.ORBIT_RING_FEATURES -> stringResource(id = R.string.live_tour_step2_title)
-                            TourStep.FIND_SHORTCUT_SECTION -> stringResource(id = R.string.live_tour_step3_title)
+                            TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_title)
+                            TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_title)
                             TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_title)
+                            TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_title)
                         },
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp
+                        color = cs.onSurface,
+                        style = MaterialTheme.typography.titleMedium
                     )
                 }
             }
@@ -230,110 +269,81 @@ fun LiveTourGuideOverlay(
             Text(
                 text = when (currentStep) {
                     TourStep.ACTIVATE_ORBIT -> stringResource(id = R.string.live_tour_step1_desc)
-                    TourStep.ORBIT_RING_FEATURES -> stringResource(id = R.string.live_tour_step2_desc)
-                    TourStep.FIND_SHORTCUT_SECTION -> stringResource(id = R.string.live_tour_step3_desc)
+                    TourStep.ORBIT_OVERLAY_TOOLS -> stringResource(id = R.string.live_tour_step2_desc)
+                    TourStep.STUDIO_CUSTOMIZATION -> stringResource(id = R.string.live_tour_step3_desc)
                     TourStep.PIN_SYSTEM_SHORTCUTS -> stringResource(id = R.string.live_tour_step4_desc)
+                    TourStep.WIFI_AND_APP_USAGE -> stringResource(id = R.string.live_tour_step5_desc)
                 },
-                color = inkLight.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                lineHeight = 18.5.sp
+                color = cs.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
             )
 
-            // Step-Specific Live Context Cards
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Step-Specific Live Context Card
             when (currentStep) {
                 TourStep.ACTIVATE_ORBIT -> {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
+                    val statusTint = if (isServiceRunning) ext.statusSuccess else ext.statusWarning
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isServiceRunning) Color(0x1800E676) else Color(0x18FF6B35))
-                            .border(1.dp, if (isServiceRunning) Color(0xFF00E676).copy(alpha = 0.4f) else signalOrange.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                            .padding(12.dp)
+                            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+                            .background(statusTint.copy(alpha = 0.12f))
+                            .border(1.dp, statusTint.copy(alpha = 0.4f), RoundedCornerShape(OrbitRadii.cardMedium))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isServiceRunning) Color(0xFF00E676) else signalOrange)
-                            )
-                            Text(
-                                text = if (isServiceRunning) stringResource(id = R.string.live_tour_step1_active) else stringResource(id = R.string.live_tour_step1_inactive),
-                                color = if (isServiceRunning) Color(0xFF00E676) else signalOrange,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusTint)
+                        )
+                        Text(
+                            text = if (isServiceRunning) {
+                                stringResource(id = R.string.live_tour_step1_active)
+                            } else {
+                                stringResource(id = R.string.live_tour_step1_inactive)
+                            },
+                            color = statusTint,
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
-                TourStep.FIND_SHORTCUT_SECTION -> {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, electricBlue.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                tint = electricBlue,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(id = R.string.shortcut_tutorial_where_path),
-                                color = electricBlue,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                TourStep.ORBIT_OVERLAY_TOOLS -> {
+                    TourContextCallout(
+                        icon = Icons.Default.Widgets,
+                        tint = ext.telemetryCyan,
+                        text = stringResource(id = R.string.live_tour_step2_context)
+                    )
+                }
+                TourStep.STUDIO_CUSTOMIZATION -> {
+                    TourContextCallout(
+                        icon = Icons.Default.AutoAwesome,
+                        tint = cs.primary,
+                        text = stringResource(id = R.string.live_tour_step3_context)
+                    )
                 }
                 TourStep.PIN_SYSTEM_SHORTCUTS -> {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(1.dp, signalOrange.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FlashOn,
-                                contentDescription = null,
-                                tint = signalOrange,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(id = R.string.live_tour_step4_callout),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+                    TourContextCallout(
+                        icon = Icons.Default.AltRoute,
+                        tint = cs.primary,
+                        text = stringResource(id = R.string.live_tour_step4_callout)
+                    )
                 }
-                else -> {}
+                TourStep.WIFI_AND_APP_USAGE -> {
+                    TourContextCallout(
+                        icon = Icons.Default.DataUsage,
+                        tint = ext.telemetryCyan,
+                        text = stringResource(id = R.string.live_tour_step5_context)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Navigation Buttons Row: Back, Next/Finish
+            // Navigation Buttons Row: Back + Next/Finish
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -344,72 +354,110 @@ fun LiveTourGuideOverlay(
                         onClick = {
                             val prevStep = when (currentStep) {
                                 TourStep.ACTIVATE_ORBIT -> TourStep.ACTIVATE_ORBIT
-                                TourStep.ORBIT_RING_FEATURES -> TourStep.ACTIVATE_ORBIT
-                                TourStep.FIND_SHORTCUT_SECTION -> TourStep.ORBIT_RING_FEATURES
-                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.FIND_SHORTCUT_SECTION
+                                TourStep.ORBIT_OVERLAY_TOOLS -> TourStep.ACTIVATE_ORBIT
+                                TourStep.STUDIO_CUSTOMIZATION -> TourStep.ORBIT_OVERLAY_TOOLS
+                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.STUDIO_CUSTOMIZATION
+                                TourStep.WIFI_AND_APP_USAGE -> TourStep.PIN_SYSTEM_SHORTCUTS
                             }
                             onStepChange(prevStep)
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = inkLight),
-                        border = ButtonDefaults.outlinedButtonBorder().copy(
-                            brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.1f)))
-                        ),
-                        contentPadding = PaddingValues(vertical = 12.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("live_tour_back_button"),
+                        shape = RoundedCornerShape(OrbitRadii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface),
+                        border = BorderStroke(1.dp, ext.borderSubtle),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(id = R.string.live_tour_back),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
 
+                val isLastStep = currentStep == TourStep.WIFI_AND_APP_USAGE
                 Button(
                     onClick = {
-                        if (currentStep == TourStep.PIN_SYSTEM_SHORTCUTS) {
+                        if (isLastStep) {
                             onDismissTour()
                         } else {
                             val nextStep = when (currentStep) {
-                                TourStep.ACTIVATE_ORBIT -> TourStep.ORBIT_RING_FEATURES
-                                TourStep.ORBIT_RING_FEATURES -> TourStep.FIND_SHORTCUT_SECTION
-                                TourStep.FIND_SHORTCUT_SECTION -> TourStep.PIN_SYSTEM_SHORTCUTS
-                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.PIN_SYSTEM_SHORTCUTS
+                                TourStep.ACTIVATE_ORBIT -> TourStep.ORBIT_OVERLAY_TOOLS
+                                TourStep.ORBIT_OVERLAY_TOOLS -> TourStep.STUDIO_CUSTOMIZATION
+                                TourStep.STUDIO_CUSTOMIZATION -> TourStep.PIN_SYSTEM_SHORTCUTS
+                                TourStep.PIN_SYSTEM_SHORTCUTS -> TourStep.WIFI_AND_APP_USAGE
+                                TourStep.WIFI_AND_APP_USAGE -> TourStep.WIFI_AND_APP_USAGE
                             }
                             onStepChange(nextStep)
                         }
                     },
-                    modifier = Modifier.weight(if (currentStep.stepIndex > 1) 1.5f else 1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = signalOrange),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)
+                    modifier = Modifier
+                        .weight(if (currentStep.stepIndex > 1) 1.5f else 1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("live_tour_next_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary
+                    ),
+                    shape = RoundedCornerShape(OrbitRadii.control),
+                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 16.dp)
                 ) {
                     Text(
-                        text = if (currentStep == TourStep.PIN_SYSTEM_SHORTCUTS) {
+                        text = if (isLastStep) {
                             stringResource(id = R.string.live_tour_finish)
                         } else {
                             stringResource(id = R.string.live_tour_next)
                         },
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
-                        imageVector = if (currentStep == TourStep.PIN_SYSTEM_SHORTCUTS) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = if (isLastStep) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color.White
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TourContextCallout(
+    icon: ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    text: String
+) {
+    val cs = MaterialTheme.colorScheme
+    val ext = OrbitTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(OrbitRadii.cardMedium))
+            .background(ext.cardElevated)
+            .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(OrbitRadii.cardMedium))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = text,
+            color = cs.onSurface,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+        )
     }
 }

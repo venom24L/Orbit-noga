@@ -3,47 +3,100 @@ package com.example.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.example.ThemePreferences
 
-private val NeonDarkColorScheme = darkColorScheme(
-    primary = NeonCyan,
-    onPrimary = Color(0xFF001B20),
-    secondary = NeonPink,
-    onSecondary = Color(0xFF2C0012),
-    tertiary = TextSecondary,
-    background = DeepDark,
-    onBackground = TextPrimary,
-    surface = CardDark,
-    onSurface = TextPrimary,
-    error = RedError,
-    onError = Color.White
-)
+object OrbitTheme {
+    val colors: OrbitExtendedColors
+        @Composable get() = LocalOrbitColors.current
+}
 
 @Composable
 fun MyApplicationTheme(
-    accentColor: Color = NeonCyan,
-    darkTheme: Boolean = true, // Force dark theme for that immersive neon look
-    dynamicColor: Boolean = false, // Use our gorgeous custom scheme instead of dynamic colors
+    accentColor: Color = TelemetryCyanDark,
+    accentThemeId: String? = null,
+    appearanceMode: String = ThemePreferences.APPEARANCE_SYSTEM,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val dynamicScheme = darkColorScheme(
-        primary = accentColor,
-        onPrimary = Color(0xFF001B20),
-        secondary = NeonPink,
-        onSecondary = Color(0xFF2C0012),
-        tertiary = TextSecondary,
-        background = DeepDark,
-        onBackground = TextPrimary,
-        surface = CardDark,
-        onSurface = TextPrimary,
-        error = RedError,
-        onError = Color.White
-    )
+    val resolvedDark = when (appearanceMode) {
+        ThemePreferences.APPEARANCE_LIGHT -> false
+        ThemePreferences.APPEARANCE_DARK -> true
+        else -> darkTheme
+    }
 
-    MaterialTheme(
-        colorScheme = dynamicScheme,
-        typography = Typography,
-        content = content
-    )
+    val resolvedThemeId = accentThemeId ?: inferAccentIdFromColor(accentColor)
+    val accent = resolveAccentTokens(resolvedThemeId, resolvedDark)
+    val extendedColors = resolveOrbitExtendedColors(resolvedThemeId, resolvedDark)
+
+    val colorScheme = if (resolvedDark) {
+        darkColorScheme(
+            primary = accent.primary,
+            onPrimary = accent.onPrimary,
+            primaryContainer = accent.primaryContainer,
+            onPrimaryContainer = accent.onPrimaryContainer,
+            secondary = accent.secondary,
+            onSecondary = accent.onSecondary,
+            secondaryContainer = accent.secondaryContainer,
+            onSecondaryContainer = accent.onSecondaryContainer,
+            tertiary = accent.tertiary,
+            onTertiary = Color.White,
+            background = extendedColors.canvas,
+            onBackground = extendedColors.inkPrimary,
+            surface = extendedColors.card,
+            onSurface = extendedColors.inkPrimary,
+            surfaceVariant = extendedColors.cardElevated,
+            onSurfaceVariant = extendedColors.inkSecondary,
+            surfaceContainerHigh = extendedColors.cardElevated,
+            surfaceContainerHighest = extendedColors.overlayCard,
+            outline = extendedColors.borderSubtle,
+            outlineVariant = extendedColors.borderSubtle,
+            error = extendedColors.statusDanger,
+            onError = Color.White,
+            scrim = extendedColors.scrim
+        )
+    } else {
+        lightColorScheme(
+            primary = accent.primary,
+            onPrimary = accent.onPrimary,
+            primaryContainer = accent.primaryContainer,
+            onPrimaryContainer = accent.onPrimaryContainer,
+            secondary = accent.secondary,
+            onSecondary = accent.onSecondary,
+            secondaryContainer = accent.secondaryContainer,
+            onSecondaryContainer = accent.onSecondaryContainer,
+            tertiary = accent.tertiary,
+            onTertiary = Color.White,
+            background = extendedColors.canvas,
+            onBackground = extendedColors.inkPrimary,
+            surface = extendedColors.card,
+            onSurface = extendedColors.inkPrimary,
+            surfaceVariant = extendedColors.cardElevated,
+            onSurfaceVariant = extendedColors.inkSecondary,
+            surfaceContainerHigh = extendedColors.cardElevated,
+            surfaceContainerHighest = extendedColors.overlayCard,
+            outline = extendedColors.borderSubtle,
+            outlineVariant = extendedColors.borderSubtle,
+            error = extendedColors.statusDanger,
+            onError = Color.White,
+            scrim = extendedColors.scrim
+        )
+    }
+
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val typography = buildOrbitTypography(isRtl = isRtl)
+
+    CompositionLocalProvider(LocalOrbitColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
 }
