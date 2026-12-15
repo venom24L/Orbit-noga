@@ -55,7 +55,9 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.graphics.toArgb
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.resolveCustomAccentTokens
 import com.example.data.OrbitDatabase
 import com.example.data.VaultEntry
 import com.example.capture.ScreenCaptureManager
@@ -738,7 +740,11 @@ private class BubbleBackgroundDrawable(
     private fun updateBubbleThemeAndSize() {
         val context = this
         val theme = ThemePreferences.getSelectedTheme(context)
-        val color = theme.colorValue.toInt()
+        val color = if (theme.isCustom) {
+            resolveCustomAccentTokens(theme.getColor(), theme.getSecondaryColor(), true).primary.toArgb()
+        } else {
+            theme.colorValue.toInt()
+        }
         
         val sizeDp = ThemePreferences.getBubbleSize(context)
         val sizePx = dpToPx(sizeDp.toFloat(), context)
@@ -961,7 +967,11 @@ private class BubbleBackgroundDrawable(
         val sizeDp = ThemePreferences.getBubbleSize(context)
         val size = dpToPx(sizeDp.toFloat(), context)
         val currentTheme = ThemePreferences.getSelectedTheme(context)
-        val accentColorInt = currentTheme.colorValue.toInt()
+        val accentColorInt = if (currentTheme.isCustom) {
+            resolveCustomAccentTokens(currentTheme.getColor(), currentTheme.getSecondaryColor(), true).primary.toArgb()
+        } else {
+            currentTheme.colorValue.toInt()
+        }
         val symbolKey = ThemePreferences.getBubbleSymbol(context)
         val drawableRes = ThemePreferences.getBubbleIconDrawableRes(symbolKey)
         val glowIntensity = ThemePreferences.getGlowIntensity(context)

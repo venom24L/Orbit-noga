@@ -122,6 +122,7 @@ class OverlayActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 MyApplicationTheme(
                     accentColor = activeTheme.getColor(),
+                    secondaryColor = activeTheme.getSecondaryColor(),
                     accentThemeId = activeTheme.id,
                     appearanceMode = appearanceMode
                 ) {

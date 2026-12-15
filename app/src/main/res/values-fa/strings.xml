@@ -745,4 +745,46 @@
     <string name="wifi_earlier_assign_btn">اختصاص</string>
     <string name="wifi_earlier_dialog_title">اختصاص مصرف قبلی (%1$s)</string>
     <string name="wifi_earlier_dialog_desc">مصرف قبلی امروز را به یک شبکه موجود یا جدید اضافه کنید:</string>
+
+    <string name="orbit_header_picture_title">تصویر پنجره خوش‌آمدگویی</string>
+    <string name="orbit_header_picture_desc_empty">یک تصویر کنار خوش‌آمدگویی اوربیت اضافه کنید</string>
+    <string name="orbit_header_picture_desc_set">تصویر فعال است · برای تغییر لمس کنید</string>
+    <string name="orbit_header_picture_cd">تصویر خوش‌آمدگویی اوربیت</string>
+    <string name="orbit_header_picture_remove_cd">حذف تصویر اوربیت</string>
+    <string name="orbit_header_picture_saved">تصویر اوربیت به‌روزرسانی شد!</string>
+    <string name="orbit_header_picture_removed">تصویر اوربیت حذف شد</string>
+    <string name="orbit_header_picture_failed">ذخیره تصویر ناموفق بود</string>
+    <string name="crop_orbit_picture">برش تصویر اوربیت</string>
+    <string name="crop_guide_hint_square">بزرگ‌نمایی و جابه‌جایی برای تنظیم در قاب</string>
+
+    <string name="color_set_tab_solids">رنگ‌ها</string>
+    <string name="color_set_tab_mixes">ترکیب‌ها</string>
+    <string name="mix_name_black_red">مشکی و قرمز</string>
+    <string name="mix_name_black_gold">مشکی و طلایی</string>
+    <string name="mix_name_cyber_pink_cyan">صورتی و فیروزه‌ای</string>
+    <string name="mix_name_emerald_cobalt">زمردی و آبی</string>
+    <string name="mix_name_violet_coral">بنفش و مرجانی</string>
+    <string name="mix_name_black_lime">مشکی و لیمویی</string>
+    <string name="mix_name_crimson_amber">قرمز و کهربایی</string>
+    <string name="mix_name_mint_indigo">نعنایی و نیلی</string>
+    <string name="mix_name_navy_sakura">سرمه‌ای و ساکورا</string>
+    <string name="mix_name_ice_cobalt">یخی و کبالت</string>
+    <string name="custom_color_active_banner">رنگ دوگانه سفارشی فعال است</string>
+    <string name="custom_color_edit_in_studio">ویرایش</string>
+
+    <string name="studio_custom_app_color_header">رنگ سفارشی برنامه</string>
+    <string name="studio_custom_app_color_title">تم دو رنگه سفارشی برنامه</string>
+    <string name="studio_custom_app_color_desc">رنگ اصلی و فرعی خود را برای کل برنامه انتخاب کنید</string>
+    <string name="studio_main_color_label">رنگ اصلی</string>
+    <string name="studio_secondary_color_label">رنگ فرعی</string>
+    <string name="studio_color_hue">طیف رنگ</string>
+    <string name="studio_color_saturation">اشباع</string>
+    <string name="studio_color_brightness">روشنایی</string>
+    <string name="studio_color_quick_swatches">نمونه‌های سریع</string>
+    <string name="studio_color_preview_title">پیش‌نمایش زنده تم برنامه</string>
+    <string name="studio_color_preview_badge">کنتراست ایمن</string>
+    <string name="studio_color_preview_sample_btn">دکمه اصلی</string>
+    <string name="studio_color_preview_sample_chip">رنگ فرعی</string>
+    <string name="studio_apply_custom_colors">اعمال رنگ‌های سفارشی</string>
+    <string name="studio_custom_colors_applied">رنگ‌های سفارشی اعمال شد!</string>
 </resources>

@@ -10,14 +10,20 @@ data class NeonTheme(
     val id: String,
     val displayName: String,
     val colorValue: Long,
-    val colorHexStr: String
+    val colorHexStr: String,
+    val secondaryColorValue: Long = colorValue,
+    val isMix: Boolean = false,
+    val isCustom: Boolean = false
 ) {
     fun getColor(): Color = Color(colorValue)
+    fun getSecondaryColor(): Color = Color(secondaryColorValue)
 }
 
 object ThemePreferences {
     private const val PREFS_NAME = "floating_launcher_theme_prefs"
     private const val KEY_COLOR_ID = "neon_color_id"
+    private const val KEY_CUSTOM_MAIN_COLOR = "custom_main_color_argb"
+    private const val KEY_CUSTOM_SECONDARY_COLOR = "custom_secondary_color_argb"
     private const val KEY_BUBBLE_SIZE = "bubble_size_dp"
     private const val KEY_LANGUAGE = "app_language"
     private const val KEY_FIRST_RUN = "is_first_run"
@@ -28,6 +34,8 @@ object ThemePreferences {
     private const val KEY_LANG_SELECTED = "lang_selected_v2"
     private const val KEY_USERNAME = "user_profile_name"
     private const val KEY_THEME_APPEARANCE = "theme_appearance_mode"
+
+    const val CUSTOM_THEME_ID = "custom"
 
     const val APPEARANCE_SYSTEM = "system"
     const val APPEARANCE_LIGHT = "light"
@@ -139,6 +147,19 @@ object ThemePreferences {
         NeonTheme("slate", "Titanium Mono", 0xFFE2E8F0, "#E2E8F0")
     )
 
+    val mixThemes = listOf(
+        NeonTheme("mix_black_red", "Black & Red", 0xFFEF4444, "#EF4444", secondaryColorValue = 0xFF09090B, isMix = true),
+        NeonTheme("mix_black_gold", "Black & Gold", 0xFFFACC15, "#FACC15", secondaryColorValue = 0xFF09090B, isMix = true),
+        NeonTheme("mix_cyber_pink_cyan", "Pink & Cyan", 0xFFFF3B8D, "#FF3B8D", secondaryColorValue = 0xFF22D3EE, isMix = true),
+        NeonTheme("mix_emerald_cobalt", "Emerald & Blue", 0xFF10E882, "#10E882", secondaryColorValue = 0xFF4F8BFF, isMix = true),
+        NeonTheme("mix_violet_coral", "Violet & Coral", 0xFFC084FC, "#C084FC", secondaryColorValue = 0xFFFB7185, isMix = true),
+        NeonTheme("mix_black_lime", "Black & Lime", 0xFFA3E635, "#A3E635", secondaryColorValue = 0xFF09090B, isMix = true),
+        NeonTheme("mix_crimson_amber", "Red & Amber", 0xFFFF5722, "#FF5722", secondaryColorValue = 0xFFFBBF24, isMix = true),
+        NeonTheme("mix_mint_indigo", "Mint & Indigo", 0xFF2DD4BF, "#2DD4BF", secondaryColorValue = 0xFF818CF8, isMix = true),
+        NeonTheme("mix_navy_sakura", "Navy & Sakura", 0xFFF472B6, "#F472B6", secondaryColorValue = 0xFF38BDF8, isMix = true),
+        NeonTheme("mix_ice_cobalt", "Frost & Cobalt", 0xFFE2E8F0, "#E2E8F0", secondaryColorValue = 0xFF3B82F6, isMix = true)
+    )
+
     fun getLanguage(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getString(KEY_LANGUAGE, "en") ?: "en"
@@ -159,10 +180,54 @@ object ThemePreferences {
         prefs.edit().putBoolean(KEY_FIRST_RUN, isFirstRun).apply()
     }
 
+    fun getCustomMainColor(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return (prefs.getLong(KEY_CUSTOM_MAIN_COLOR, 0xFF22D3EEL) or 0xFF000000L)
+    }
+
+    fun getCustomSecondaryColor(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return (prefs.getLong(KEY_CUSTOM_SECONDARY_COLOR, 0xFFFF3B8DL) or 0xFF000000L)
+    }
+
+    fun setCustomColors(context: Context, mainColor: Long, secondaryColor: Long, selectImmediately: Boolean = true) {
+        val safeMain = mainColor or 0xFF000000L
+        val safeSecondary = secondaryColor or 0xFF000000L
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putLong(KEY_CUSTOM_MAIN_COLOR, safeMain)
+            putLong(KEY_CUSTOM_SECONDARY_COLOR, safeSecondary)
+            if (selectImmediately) {
+                putString(KEY_COLOR_ID, CUSTOM_THEME_ID)
+            }
+            apply()
+        }
+    }
+
+    fun getCustomTheme(context: Context): NeonTheme {
+        val main = getCustomMainColor(context)
+        val secondary = getCustomSecondaryColor(context)
+        val hex = String.format("#%06X", (main and 0xFFFFFFL))
+        return NeonTheme(
+            id = CUSTOM_THEME_ID,
+            displayName = "Custom",
+            colorValue = main,
+            colorHexStr = hex,
+            secondaryColorValue = secondary,
+            isMix = true,
+            isCustom = true
+        )
+    }
+
     fun getSelectedTheme(context: Context): NeonTheme {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val id = prefs.getString(KEY_COLOR_ID, "cyan") ?: "cyan"
-        return themes.find { it.id == id } ?: themes[0]
+        if (id == CUSTOM_THEME_ID) {
+            return getCustomTheme(context)
+        }
+        return themes.find { it.id == id }
+            ?: mixThemes.find { it.id == id }
+            ?: themes[0]
     }
 
     fun setSelectedTheme(context: Context, themeId: String) {
@@ -283,5 +348,44 @@ object ThemePreferences {
     fun setInnerTintColor(context: Context, colorValue: Long) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putLong(KEY_INNER_TINT_COLOR, colorValue).apply()
+    }
+
+    private const val ORBIT_HEADER_PICTURE_FILENAME = "orbit_header_picture.png"
+
+    fun loadOrbitHeaderBitmap(context: Context): Bitmap? {
+        val file = File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME)
+        return if (file.exists()) {
+            try {
+                BitmapFactory.decodeFile(file.absolutePath)
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+    }
+
+    fun isOrbitHeaderPictureAvailable(context: Context): Boolean {
+        return File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME).exists()
+    }
+
+    fun saveOrbitHeaderBitmap(context: Context, bitmap: Bitmap): Boolean {
+        return try {
+            val file = File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME)
+            file.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    fun clearOrbitHeaderPicture(context: Context): Boolean {
+        return try {
+            val file = File(context.filesDir, ORBIT_HEADER_PICTURE_FILENAME)
+            if (file.exists()) file.delete() else true
+        } catch (e: Exception) {
+            false
+        }
     }
 }

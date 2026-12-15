@@ -19,6 +19,7 @@ object OrbitTheme {
 @Composable
 fun MyApplicationTheme(
     accentColor: Color = TelemetryCyanDark,
+    secondaryColor: Color? = null,
     accentThemeId: String? = null,
     appearanceMode: String = ThemePreferences.APPEARANCE_SYSTEM,
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -32,8 +33,16 @@ fun MyApplicationTheme(
     }
 
     val resolvedThemeId = accentThemeId ?: inferAccentIdFromColor(accentColor)
-    val accent = resolveAccentTokens(resolvedThemeId, resolvedDark)
-    val extendedColors = resolveOrbitExtendedColors(resolvedThemeId, resolvedDark)
+    val accent = if (resolvedThemeId == ThemePreferences.CUSTOM_THEME_ID) {
+        resolveCustomAccentTokens(accentColor, secondaryColor ?: accentColor, resolvedDark)
+    } else {
+        resolveAccentTokens(resolvedThemeId, resolvedDark)
+    }
+    val extendedColors = if (resolvedThemeId == ThemePreferences.CUSTOM_THEME_ID) {
+        resolveCustomOrbitExtendedColors(accentColor, secondaryColor ?: accentColor, resolvedDark)
+    } else {
+        resolveOrbitExtendedColors(resolvedThemeId, resolvedDark)
+    }
 
     val colorScheme = if (resolvedDark) {
         darkColorScheme(

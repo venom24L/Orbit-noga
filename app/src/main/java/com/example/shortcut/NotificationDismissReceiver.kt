@@ -69,17 +69,6 @@ class NotificationDismissReceiver : BroadcastReceiver() {
         }
 
         /**
-         * Creates an instant delete PendingIntent for the organized shortcut group summary.
-         */
-        fun createSummaryDeleteIntent(context: Context): PendingIntent {
-            val intent = Intent(context, NotificationDismissReceiver::class.java).apply {
-                action = ACTION_SHORTCUT_SUMMARY_DISMISSED
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            return PendingIntent.getBroadcast(context, 7003, intent, flags)
-        }
-
-        /**
          * Creates an instant delete PendingIntent for an individual shortcut notification.
          */
         fun createShortcutDeleteIntent(context: Context, item: ShortcutItem): PendingIntent {

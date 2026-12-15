@@ -745,4 +745,46 @@
     <string name="wifi_earlier_assign_btn">تخصيص</string>
     <string name="wifi_earlier_dialog_title">تخصيص استهلاك سابق (%1$s)</string>
     <string name="wifi_earlier_dialog_desc">أضف الاستهلاك السابق قبل بدء التتبع إلى شبكة حالية أو جديدة:</string>
+
+    <string name="orbit_header_picture_title">صورة نافذة الترحيب</string>
+    <string name="orbit_header_picture_desc_empty">أضف صورة بجانب رسالة الترحيب في أوربت</string>
+    <string name="orbit_header_picture_desc_set">الصورة مفعلة · اضغط للتغيير</string>
+    <string name="orbit_header_picture_cd">صورة الترحيب في أوربت</string>
+    <string name="orbit_header_picture_remove_cd">إزالة صورة أوربت</string>
+    <string name="orbit_header_picture_saved">تم تحديث صورة الترحيب!</string>
+    <string name="orbit_header_picture_removed">تمت إزالة صورة الترحيب</string>
+    <string name="orbit_header_picture_failed">تعذر حفظ الصورة</string>
+    <string name="crop_orbit_picture">قص صورة أوربت</string>
+    <string name="crop_guide_hint_square">اسحب وقرّب لملاءمة الصورة داخل الإطار</string>
+
+    <string name="color_set_tab_solids">الألوان</string>
+    <string name="color_set_tab_mixes">المزيج</string>
+    <string name="mix_name_black_red">أسود وأحمر</string>
+    <string name="mix_name_black_gold">أسود وذهبي</string>
+    <string name="mix_name_cyber_pink_cyan">وردي وسماوي</string>
+    <string name="mix_name_emerald_cobalt">زمردي وأزرق</string>
+    <string name="mix_name_violet_coral">بنفسجي ومرجاني</string>
+    <string name="mix_name_black_lime">أسود وليموني</string>
+    <string name="mix_name_crimson_amber">أحمر وكهرماني</string>
+    <string name="mix_name_mint_indigo">نعناعي ونيلي</string>
+    <string name="mix_name_navy_sakura">كحلي وساكورا</string>
+    <string name="mix_name_ice_cobalt">جليدي وكوبالت</string>
+    <string name="custom_color_active_banner">الألوان المخصصة الثنائية مفعلة</string>
+    <string name="custom_color_edit_in_studio">تعديل</string>
+
+    <string name="studio_custom_app_color_header">تخصيص ألوان التطبيق</string>
+    <string name="studio_custom_app_color_title">ألوان التطبيق الثنائية المخصصة</string>
+    <string name="studio_custom_app_color_desc">اختر اللون الأساسي والثانوي لتنسيق التطبيق بالكامل</string>
+    <string name="studio_main_color_label">اللون الأساسي</string>
+    <string name="studio_secondary_color_label">اللون الثانوي</string>
+    <string name="studio_color_hue">الصبغة</string>
+    <string name="studio_color_saturation">التشبع</string>
+    <string name="studio_color_brightness">السطوع</string>
+    <string name="studio_color_quick_swatches">ألوان سريعة</string>
+    <string name="studio_color_preview_title">معاينة ألوان التطبيق</string>
+    <string name="studio_color_preview_badge">تباين آمن</string>
+    <string name="studio_color_preview_sample_btn">إجراء رئيسي</string>
+    <string name="studio_color_preview_sample_chip">ثانوي</string>
+    <string name="studio_apply_custom_colors">تطبيق ألوان التطبيق</string>
+    <string name="studio_custom_colors_applied">تم تطبيق ألوانك المخصصة!</string>
 </resources>

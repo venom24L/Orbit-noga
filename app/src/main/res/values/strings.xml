@@ -756,4 +756,49 @@
     <string name="wifi_earlier_assign_btn">Assign</string>
     <string name="wifi_earlier_dialog_title">Assign Earlier Usage (%1$s)</string>
     <string name="wifi_earlier_dialog_desc">Add today\'s earlier Wi-Fi usage before tracking started to an existing or new network:</string>
+
+    <!-- Orbit Greeting Window Picture -->
+    <string name="orbit_header_picture_title">Orbit Greeting Picture</string>
+    <string name="orbit_header_picture_desc_empty">Add a photo beside your Orbit greeting</string>
+    <string name="orbit_header_picture_desc_set">Custom picture active · Tap to change</string>
+    <string name="orbit_header_picture_cd">Orbit greeting picture</string>
+    <string name="orbit_header_picture_remove_cd">Remove Orbit picture</string>
+    <string name="orbit_header_picture_saved">Orbit greeting picture updated!</string>
+    <string name="orbit_header_picture_removed">Orbit greeting picture removed</string>
+    <string name="orbit_header_picture_failed">Failed to save Orbit picture</string>
+    <string name="crop_orbit_picture">Crop Orbit Picture</string>
+    <string name="crop_guide_hint_square">Pinch to zoom • Drag to fit inside the frame</string>
+
+    <!-- App Color Set Mixes Tab & 10 Mixes -->
+    <string name="color_set_tab_solids">Colors</string>
+    <string name="color_set_tab_mixes">Mixes</string>
+    <string name="mix_name_black_red">Black &amp; Red</string>
+    <string name="mix_name_black_gold">Black &amp; Gold</string>
+    <string name="mix_name_cyber_pink_cyan">Pink &amp; Cyan</string>
+    <string name="mix_name_emerald_cobalt">Emerald &amp; Blue</string>
+    <string name="mix_name_violet_coral">Violet &amp; Coral</string>
+    <string name="mix_name_black_lime">Black &amp; Lime</string>
+    <string name="mix_name_crimson_amber">Red &amp; Amber</string>
+    <string name="mix_name_mint_indigo">Mint &amp; Indigo</string>
+    <string name="mix_name_navy_sakura">Navy &amp; Sakura</string>
+    <string name="mix_name_ice_cobalt">Frost &amp; Cobalt</string>
+    <string name="custom_color_active_banner">Custom 2-color theme active</string>
+    <string name="custom_color_edit_in_studio">Edit</string>
+
+    <!-- Studio Custom 2-Color App Theme Picker -->
+    <string name="studio_custom_app_color_header">CUSTOM APP COLOR</string>
+    <string name="studio_custom_app_color_title">Custom 2-Color App Theme</string>
+    <string name="studio_custom_app_color_desc">Choose Main and Secondary colors to theme the whole app</string>
+    <string name="studio_main_color_label">Main Color</string>
+    <string name="studio_secondary_color_label">Secondary Color</string>
+    <string name="studio_color_hue">Hue</string>
+    <string name="studio_color_saturation">Saturation</string>
+    <string name="studio_color_brightness">Brightness</string>
+    <string name="studio_color_quick_swatches">Quick Swatches</string>
+    <string name="studio_color_preview_title">Live App Theme Preview</string>
+    <string name="studio_color_preview_badge">Contrast Safe</string>
+    <string name="studio_color_preview_sample_btn">Main Action</string>
+    <string name="studio_color_preview_sample_chip">Secondary</string>
+    <string name="studio_apply_custom_colors">Apply Custom App Colors</string>
+    <string name="studio_custom_colors_applied">Custom app colors applied!</string>
 </resources>
