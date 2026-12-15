@@ -261,7 +261,7 @@ class FloatingLauncherService : Service() {
             while (isActive) {
                 try {
                     WifiMonitorPreferences.updateTrafficDelta(applicationContext)
-                    com.example.wifi.AppLiveTrafficTracker.sampleForegroundTraffic(applicationContext)
+                    com.example.wifi.AppLiveTrafficTracker.sampleOwnTraffic(applicationContext)
                     com.example.wifi.WifiSsidTrackerEngine
                         .getInstance(applicationContext)
                         .syncCurrentState(

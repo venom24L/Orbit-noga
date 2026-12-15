@@ -46,7 +46,7 @@ data class AppNetworkUsageItem(
 /**
  * Queries today's per-app internet data usage (Wi-Fi and Mobile) using Android's
  * NetworkStatsManager (expanded across the active 2-hour bucket + queryDetailsForUid fallback)
- * merged with real-time foreground/own-UID deltas from AppLiveTrafficTracker.
+ * reconciled strictly with Orbit's own-UID live socket counters.
  * Works completely without Location permission.
  */
 object AppNetworkUsageRepository {
@@ -67,9 +67,9 @@ object AppNetworkUsageRepository {
             return@withContext emptyList()
         }
 
-        // Capture any live foreground app traffic accumulated up to this instant
+        // Sample Orbit's own socket counters up to this instant (no guessing for other apps)
         try {
-            AppLiveTrafficTracker.sampleForegroundTraffic(context)
+            AppLiveTrafficTracker.sampleOwnTraffic(context)
         } catch (_: Throwable) {
         }
 
@@ -115,52 +115,77 @@ object AppNetworkUsageRepository {
 
         if (allUids.isEmpty()) return@withContext emptyList()
 
-        val rawItems = ArrayList<AppNetworkUsageItem>(allUids.size)
+        val allItems = ArrayList<AppNetworkUsageItem>(allUids.size)
         for (uid in allUids) {
             val wifiBytes = wifiByUid[uid] ?: 0L
             val mobileBytes = mobileByUid[uid] ?: 0L
-            val selectedBytes = when (filter) {
-                AppUsageTransportFilter.ALL -> wifiBytes + mobileBytes
-                AppUsageTransportFilter.WIFI -> wifiBytes
-                AppUsageTransportFilter.MOBILE -> mobileBytes
-            }
-            if (selectedBytes <= 0L) continue
+            if (wifiBytes + mobileBytes <= 0L) continue
 
             val meta = resolveAppMeta(context, uid)
-            val breakdown = when (filter) {
-                AppUsageTransportFilter.ALL -> {
-                    val parts = mutableListOf<String>()
-                    if (wifiBytes > 0L) {
-                        parts.add("Wi-Fi ${WifiUsageViewModel.formatBytesMbGb(wifiBytes)}")
-                    }
-                    if (mobileBytes > 0L) {
-                        parts.add("Mobile ${WifiUsageViewModel.formatBytesMbGb(mobileBytes)}")
-                    }
-                    parts.joinToString(" · ").ifBlank { WifiUsageViewModel.formatBytesMbGb(selectedBytes) }
-                }
-                AppUsageTransportFilter.WIFI -> context.getString(R.string.wifi_app_usage_wifi_sub)
-                AppUsageTransportFilter.MOBILE -> context.getString(R.string.wifi_app_usage_mobile_sub)
-            }
-
-            rawItems.add(
+            allItems.add(
                 AppNetworkUsageItem(
                     uid = uid,
                     packageName = meta.packageName,
                     appName = meta.appName,
                     wifiBytes = wifiBytes,
                     mobileBytes = mobileBytes,
-                    totalBytes = selectedBytes,
-                    formattedTotal = WifiUsageViewModel.formatBytesMbGb(selectedBytes),
-                    formattedBreakdown = breakdown,
+                    totalBytes = wifiBytes + mobileBytes,
+                    formattedTotal = "",
+                    formattedBreakdown = "",
                     shareFraction = 0f,
                     iconBitmap = meta.iconBitmap
                 )
             )
         }
 
-        val sorted = rawItems.sortedByDescending { it.totalBytes }
+        applyFilter(context, allItems, filter)
+    }
+
+    fun applyFilter(
+        context: Context,
+        items: List<AppNetworkUsageItem>,
+        filter: AppUsageTransportFilter
+    ): List<AppNetworkUsageItem> {
+        if (items.isEmpty()) return emptyList()
+        val wifiSub = context.getString(R.string.wifi_app_usage_wifi_sub)
+        val mobileSub = context.getString(R.string.wifi_app_usage_mobile_sub)
+
+        val filtered = ArrayList<AppNetworkUsageItem>(items.size)
+        for (item in items) {
+            val selectedBytes = when (filter) {
+                AppUsageTransportFilter.ALL -> item.wifiBytes + item.mobileBytes
+                AppUsageTransportFilter.WIFI -> item.wifiBytes
+                AppUsageTransportFilter.MOBILE -> item.mobileBytes
+            }
+            if (selectedBytes <= 0L) continue
+
+            val breakdown = when (filter) {
+                AppUsageTransportFilter.ALL -> {
+                    val parts = mutableListOf<String>()
+                    if (item.wifiBytes > 0L) {
+                        parts.add("Wi-Fi ${WifiUsageViewModel.formatBytesMbGb(item.wifiBytes)}")
+                    }
+                    if (item.mobileBytes > 0L) {
+                        parts.add("Mobile ${WifiUsageViewModel.formatBytesMbGb(item.mobileBytes)}")
+                    }
+                    parts.joinToString(" · ").ifBlank { WifiUsageViewModel.formatBytesMbGb(selectedBytes) }
+                }
+                AppUsageTransportFilter.WIFI -> wifiSub
+                AppUsageTransportFilter.MOBILE -> mobileSub
+            }
+
+            filtered.add(
+                item.copy(
+                    totalBytes = selectedBytes,
+                    formattedTotal = WifiUsageViewModel.formatBytesMbGb(selectedBytes),
+                    formattedBreakdown = breakdown
+                )
+            )
+        }
+
+        val sorted = filtered.sortedByDescending { it.totalBytes }
         val maxBytes = sorted.maxOfOrNull { it.totalBytes }?.coerceAtLeast(1L) ?: 1L
-        sorted.map { item ->
+        return sorted.map { item ->
             item.copy(
                 shareFraction = (item.totalBytes.toFloat() / maxBytes.toFloat()).coerceIn(0.03f, 1f)
             )

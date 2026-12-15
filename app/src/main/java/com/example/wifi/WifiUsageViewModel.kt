@@ -99,7 +99,8 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         val hasUsagePerm = values[6] as Boolean
         val appFilter = values[7] as AppUsageTransportFilter
         @Suppress("UNCHECKED_CAST")
-        val apps = values[8] as List<AppNetworkUsageItem>
+        val rawApps = values[8] as List<AppNetworkUsageItem>
+        val apps = AppNetworkUsageRepository.applyFilter(getApplication(), rawApps, appFilter)
         val isLoadingApps = values[9] as Boolean
 
         val unassignedRow = rows.firstOrNull { it.ssid == WifiSsidTrackerEngine.UNASSIGNED_WIFI_LABEL }
@@ -316,12 +317,14 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
     fun setAppUsageFilter(context: Context, filter: AppUsageTransportFilter) {
         appUsageFilterFlow.value = filter
         val appCtx = context.applicationContext
-        viewModelScope.launch {
-            refreshAppUsageInternal(appCtx, filter)
+        if (appUsageListFlow.value.isEmpty()) {
+            viewModelScope.launch {
+                refreshAppUsageInternal(appCtx, AppUsageTransportFilter.ALL)
+            }
         }
     }
 
-    private suspend fun refreshAppUsageInternal(context: Context, filter: AppUsageTransportFilter) {
+    private suspend fun refreshAppUsageInternal(context: Context, @Suppress("UNUSED_PARAMETER") filter: AppUsageTransportFilter) {
         if (!WifiMonitorManager.hasUsageStatsPermission(context)) {
             appUsageListFlow.value = emptyList()
             isLoadingAppUsageFlow.value = false
@@ -329,7 +332,10 @@ class WifiUsageViewModel(application: Application) : AndroidViewModel(applicatio
         }
         isLoadingAppUsageFlow.value = true
         try {
-            appUsageListFlow.value = AppNetworkUsageRepository.loadTodayAppUsage(context, filter)
+            appUsageListFlow.value = AppNetworkUsageRepository.loadTodayAppUsage(
+                context = context,
+                filter = AppUsageTransportFilter.ALL
+            )
             lastAppUsageRefreshMs = System.currentTimeMillis()
         } finally {
             isLoadingAppUsageFlow.value = false
